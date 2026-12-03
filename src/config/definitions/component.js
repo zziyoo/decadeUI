@@ -142,7 +142,7 @@ export const playerMarkStyle = {
 export const playerMarkOnTop = {
 	name: "标记置顶",
 	init: false,
-	intro: "开启后将武将牌上的标记显示在技能文字等元素上方。",
+	intro: "武将牌上的标记置顶。",
 	update: onPlayerMarkOnTopUpdate,
 };
 
