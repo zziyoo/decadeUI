@@ -177,12 +177,12 @@ export const gainSkillsVisible = {
 };
 
 /**
- * 派生技能折叠配置（获赠技能显示）
+ * 派生技能折叠配置
  * @type {Object}
  */
 export const foldDerivedSkills = {
 	name: "派生技能折叠",
-	intro: "当其他角色通过一个技能授予多个派生技能时，武将牌上只显示该来源技能的图标，点击可查看所获得的技能。默认关闭，仅改变本地显示。",
+	intro: "折叠一次性获得的多个派生技能。",
 	init: false,
 	update: onFoldDerivedSkillUpdate,
 };
