@@ -172,7 +172,7 @@ export const killEffect = {
  */
 export const actionText = {
 	name: "角色互动大字",
-	intro: "显示武将牌附近的技能名、卡牌名及“不质疑”等互动文字。关闭后不影响伤害/治疗动画、游戏日志、语音及技能全屏特效，仅影响本地显示。",
+	intro: "技能、卡牌等文字生效时的显示。",
 	init: true,
 };
 
