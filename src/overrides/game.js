@@ -1,7 +1,7 @@
 /**
  * Game覆写模块
  */
-import { lib, game, ui, get } from "noname";
+import { lib, game, ui, get, _status } from "noname";
 import { wrapAfter } from "../utils/safeOverride.js";
 
 export function applyGameOverrides() {
@@ -138,8 +138,6 @@ export function applyGameOverrides() {
  * @returns {HTMLElement|undefined} 日志节点
  */
 export function gameLogv(player, card, targets, event, forced, logvid) {
-	const { _status, ui } = window;
-
 	if (!player) {
 		player = _status.event.getParent().logvid;
 		if (!player) return;

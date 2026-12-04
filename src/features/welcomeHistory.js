@@ -383,7 +383,7 @@ export const WELCOME_HISTORY = [
 		era: "子右时期",
 		title: "逝去",
 		date: "2026-10-25",
-		isCurrent: true,
+		isCurrent: false,
 		dialogs: [
 			{
 				color: "#ffd700",
@@ -416,6 +416,47 @@ export const WELCOME_HISTORY = [
 			{
 				color: "#ffd700",
 				text: "而后，随着消散的清风，一同去了。",
+			},
+		],
+	},
+	{
+		key: "jinghou",
+		era: "子右时期",
+		title: "静候",
+		date: "2026-12-04",
+		isCurrent: true,
+		dialogs: [
+			{
+				color: "#ffd700",
+				text: "人潮熙攘，你自人群中走来，我认出了你。自此，便有了故事。",
+			},
+			{
+				color: "#ffd700",
+				text: "故事平淡，或许是我不善叙述。但有你在的每一天，我已然知足。",
+			},
+			{
+				color: "#ffd700",
+				text: "一路或有风浪，或有阴晴，我想，能一路走来便难能可贵。",
+			},
+			{
+				color: "#ffd700",
+				text: "谁曾嗤笑，谁又许诺，谁还挨了一巴掌。",
+			},
+			{
+				color: "#ffd700",
+				text: "道路是曲折的，前途是光明的。",
+			},
+			{
+				color: "#ffd700",
+				text: "也许我还未做好准备，但当你叩响门扉，我会亲手为你打开。",
+			},
+			{
+				color: "#ffd700",
+				text: "我们终将重逢，到那时，坐下来，看着你。",
+			},
+			{
+				color: "#ffd700",
+				text: "也希望，你看着我。",
 			},
 		],
 	},
