@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import { runInThisContext } from 'node:vm';
+
+// 使用仓库自带的 3.6、3.8 运行时、骨骼和图集，仅替换游戏环境与 WebGL。
+const file = path => new URL('../' + path, import.meta.url);
+registerHooks({
+  resolve(name, context, next) {
+    if (name === 'noname') return { url: 'data:text/javascript,export const game={}, get={}', shortCircuit: true };
+    return next(name, context);
+  },
+});
+const { game } = await import('noname');
+game.promises = {
+  checkFile: path => Number(existsSync(file(path))),
+  readFile: path => readFileSync(file(path)),
+};
+const { SpineRenderer, SpineNode } = await import('../src/animation/SpineRenderer.js');
+const spine = runInThisContext(readFileSync(file('src/libs/spine.js'), 'utf8') + '\nspine;');
+class WebGL2RenderingContext {
+  NO_ERROR = 0;
+  isContextLost() { return false; }
+  getError() { return 0; }
+  viewport() {}
+  clearColor() {}
+  clear() {}
+  disable() {}
+}
+class HTMLCanvasElement {
+  getContext() { return new WebGL2RenderingContext(); }
+  addEventListener() {}
+}
+Object.assign(globalThis, {
+  window: globalThis, self: globalThis, HTMLElement: class {}, tl_spine_36: spine, HTMLCanvasElement, WebGL2RenderingContext,
+  innerWidth: 1280, innerHeight: 720, documentZoom: 1, devicePixelRatio: 1,
+  addEventListener() {}, requestAnimationFrame() {},
+});
+
+const loseHp = 'assets/animation/effect_loseHp';
+const xianding = 'assets/animation/effect_xianding';
+
+function createRenderer() {
+  const renderer = new SpineRenderer(new HTMLCanvasElement());
+  renderer._renderNode = () => {};
+  const loaded = [], disposed = [];
+  const manager = {
+    assets: {},
+    get(path) { return this.assets[path]; },
+    loadText(path, done) { done(path, this.assets[path] = readFileSync(file(path), 'utf8')); },
+    loadBinary(path, done, error) {
+      if (!existsSync(file(path))) return error(path);
+      done(path, this.assets[path] = new Uint8Array(readFileSync(file(path))));
+    },
+    loadTexture(path, done) {
+      loaded.push(path);
+      const texture = new spine.FakeTexture({ width: 1024, height: 2048 });
+      texture.dispose = () => disposed.push(path);
+      queueMicrotask(() => done(path, this.assets[path] = texture));
+    },
+  };
+  renderer.spineComponents['3.6'] = { assetManager: manager };
+  return { renderer, manager, loaded, disposed };
+}
+
+test('一次性动画播完自动停止后重启，首帧不计入空闲时间', async () => {
+  const { renderer } = createRenderer();
+  await renderer.loadSpineAssets(loseHp);
+  const container = renderer.createContainer();
+  async function play() {
+    const node = await renderer.createSpineNode(loseHp);
+    renderer._setupAnimation(node, { loop: false });
+    container.addChild(node);
+    renderer.start();
+    return node;
+  }
+  const first = await play();
+  for (let t = 100; t < 4000 && renderer.running; t += 16) renderer.render(t);
+  assert.ok(first.completed);
+  assert.equal(renderer.running, false);
+  const second = await play();
+  renderer.render(6500);
+  renderer.start();
+  renderer.render(6516);
+  assert.equal(second.completed, false);
+  assert.equal(second.state.tracks[0].trackTime, 0.016);
+});
+
+test('预载或自动回退到 JSON 后，按实际格式和版本创建节点，未挂载也可销毁', async () => {
+  for (const type of ['json', 'skel']) {
+    const { renderer, disposed } = createRenderer();
+    assert.ok(await renderer.loadSpineAssets(xianding, type));
+    const node = await renderer.createSpineNode(xianding, { skelType: 'skel', version: '4.0' });
+    assert.equal(node.meta.skelType, 'json');
+    assert.equal(node.version, '3.6');
+    node.destroy();
+    node.destroy();
+    assert.deepEqual(disposed, [xianding + '.png']);
+    assert.equal(renderer.loadedAssets[xianding], undefined);
+  }
+});
+
+test('并发请求和多页图集共享纹理，销毁容器只减少一次节点引用', async () => {
+  const { renderer, manager, loaded, disposed } = createRenderer();
+  const alias = 'assets/animation/alias';
+  const loadText = manager.loadText.bind(manager);
+  manager.loadText = function (path, done) {
+    if (path === alias + '.atlas') return done(path, this.assets[path] = 'effect_loseHp.png\n\nother.png\n');
+    loadText(path, done);
+  };
+  manager.loadBinary = (path, done) => {
+    manager.assets[path] = new Uint8Array(readFileSync(file(loseHp + '.skel')));
+    done(path, manager.assets[path]);
+  };
+  const load = name => renderer.loadSpineAssets(name, 'skel', '3.6.38');
+  assert.deepEqual(await Promise.all([load(loseHp), load(loseHp), load(alias)]), [true, true, true]);
+  assert.deepEqual(loaded, [loseHp + '.png', 'assets/animation/other.png']);
+  const container = renderer.createContainer();
+  container.addChild(await renderer.createSpineNode(loseHp));
+  const pending = await renderer.createSpineNode(loseHp);
+  renderer.destroyContainer(container);
+  assert.equal(renderer._assetRefCount[loseHp], 1);
+  pending.destroy();
+  assert.deepEqual(disposed, []);
+  // 另一个图集尚未被节点消费，模拟超时后的 LRU 驱逐。
+  renderer._pendingAssetsTime.set(alias, 0);
+  renderer._maxLoadedAssets = 0;
+  renderer._evictOldestAssets();
+  assert.deepEqual(disposed, loaded);
+  assert.deepEqual(Object.keys(manager.assets), []);
+});
+
+test('多页图集部分加载失败时回收已加载的页，重试可正常播放', async () => {
+  const { renderer, manager, disposed } = createRenderer();
+  const { loadText, loadTexture } = manager;
+  manager.loadText = function (path, done) {
+    if (path.endsWith('.atlas')) return done(path, this.assets[path] = 'effect_xianding.png\n\nmissing.png');
+    loadText.call(this, path, done);
+  };
+  manager.loadTexture = function (path, done, error) {
+    if (path.endsWith('missing.png')) return error(path);
+    loadTexture.call(this, path, done, error);
+  };
+  assert.equal(await renderer.loadSpineAssets(xianding, 'json'), false);
+  assert.deepEqual(disposed, [xianding + '.png']);
+  assert.deepEqual(Object.keys(manager.assets), []);
+  Object.assign(manager, { loadText, loadTexture });
+  assert.ok(await renderer.loadSpineAssets(xianding, 'skel', '3.6'));
+  const node = await renderer.createSpineNode(xianding);
+  assert.equal(node.meta.skelType, 'json');
+  node.destroy();
+  assert.equal(disposed.length, 2);
+});
+
+test('Spine 3.8 镜像保留原有缩放幅度，透明度写入骨骼颜色', () => {
+  const { renderer } = createRenderer();
+  const spine38 = runInThisContext(readFileSync(file('src/libs/spine_3_8.js'), 'utf8') + '\nspine3_8;');
+  const data = new spine38.SkeletonData();
+  data.bones.push(new spine38.BoneData(0, 'root', null));
+  const skeleton = new spine38.Skeleton(data);
+  skeleton.scaleX = 2;
+  skeleton.scaleY = 3;
+  const node = new SpineNode(skeleton, null, { size: { x: 50, y: 50 } }, { version: '3.8', mirror: true });
+  renderer.createContainer({ alpha: 0.5 }).addChild(node);
+  renderer.render(0);
+  assert.deepEqual([skeleton.scaleX, skeleton.scaleY, skeleton.color.a], [-2, 3, 0.5]);
+  assert.equal(skeleton.bones[0].a, -2);
+  node.flipX = false;
+  node.flipY = true;
+  renderer.render(16);
+  assert.deepEqual([skeleton.scaleX, skeleton.scaleY], [2, -3]);
+  assert.ok(skeleton.bones[0].d < 0);
+});
+
+test('4.0 同名页分别由各自图集持有，释放后不留别名且只销毁一次', async () => {
+  const { renderer, manager } = createRenderer();
+  const spine40 = runInThisContext(readFileSync(file('src/libs/spine_4_0_64.js'), 'utf8') + '\nspine_4;');
+  renderer.spineComponents['4.0'] = { assetManager: manager };
+  const disposed = [];
+  manager.loadText = (path, done) => done(path, manager.assets[path] = '{}');
+  manager.loadTextureAtlas = (path, done) => {
+    const atlas = new spine40.TextureAtlas('shared.png\nsize: 8,8\n');
+    const texture = { dispose() { disposed.push(path); } };
+    atlas.pages[0].texture = texture;
+    manager.assets['dir/shared.png'] = texture;
+    done(path, manager.assets[path] = atlas);
+  };
+  await Promise.all(['dir/a', 'dir/b'].map(name => renderer.loadSpineAssets(name, 'json', '4.0')));
+  renderer._disposeAssetTextures('dir/a');
+  assert.deepEqual(disposed, ['dir/a.atlas']);
+  assert.ok(manager.get('dir/b.atlas').pages[0].texture);
+  renderer._disposeAssetTextures('dir/b');
+  assert.deepEqual(disposed, ['dir/a.atlas', 'dir/b.atlas']);
+  assert.deepEqual(Object.keys(manager.assets), []);
+});

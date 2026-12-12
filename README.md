@@ -16,7 +16,7 @@
 
 ## 动态背景
 
-进入“十周年UI设置 → 外观 → 动态背景”，可选择已配置的动态底背景；选择“关闭”即可停止播放。
+进入“十周年UI设置 → 外观 → 动态背景”，可选择已配置的动态背景；选择“关闭”即可停止播放。
 
 动态背景列表来自 `src/skins/dynamicBackground.js` 中的 `dynamicBackgroundConfig`。新增配置示例：
 
@@ -39,7 +39,7 @@ export const dynamicBackgroundConfig = {
 };
 ```
 
-骨骼资源放在 `assets/dynamic/` 下，`name` 填写相对路径，不需要扩展名。主体和 `beijing` 会在独立底背景 Canvas 中分层循环播放，并自动响应窗口 resize。
+骨骼资源放在 `assets/dynamic/` 下，`name` 填写相对路径，不需要扩展名。主体和 `beijing` 会在独立背景 Canvas 中分层循环播放，并自动响应窗口 resize。
 
 完整改动见 [本次改动说明](docs/update.md)。
 

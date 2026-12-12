@@ -354,7 +354,7 @@ player.dynamic.renderer.postMessage({
 ## 一、Spine 与 SK 播放能力
 
 - 新增统一 Spine 渲染器，支持普通特效、人物动皮、动态背景和预览器复用同一套资源加载与节点管理逻辑。
-- 增加 SK 龙骨播放能力，卡牌动画可以在 Spine 和 SK 龙骨之间切换。
+- 通过 `await decadeUI.playSkel("sk/mychar/daiji", { action: "idle", loop: true })` 播放 SK 骨骼，调用返回实例的 `end()` 停止。
 - 普通 Spine 默认进入全屏特效层 `decadeUI-canvas`。
 - 人物动态皮肤默认进入人物动皮层 `decadeUI-canvas-dynamic-player`。
 - 对外增加 `decadeUI.playSpine()`、`loopSpine()`、`stopSpine()`、`stopSpineAll()`。
@@ -365,13 +365,13 @@ player.dynamic.renderer.postMessage({
 - 新增“预览 Spine/SK 动画”设置入口。
 - 可选择开启“顶部菜单显示 Spine/SK 预览器”，开启后游戏顶部会出现“Spine/SK预览”按钮。
 - 预览器可以浏览十周年UI资源目录，识别 Spine 和 SK 资源并直接播放。
-- Spine 预览支持动作切换、缩放、横纵偏移、旋转、透明度和播放速度调整。
+- Spine 预览支持动作切换、缩放、横纵偏移、透明度和播放速度调整。
 - 可用于检查资源是否完整、确认骨骼版本、查找 action 名称，以及调试动皮和特效参数。
 
 ## 三、多版本 Spine runtime
 
 - 新增 Spine 3.7、3.8、4.0、4.1 runtime 支持。
-- 当前共享渲染器同时保留 3.5.35、3.6 和 4.2 的兼容路由。
+- 扩展自带 3.6 运行时，3.5.35 和 4.2 的兼容路由需要外部提供相应运行时。
 - 支持 `.skel` 和 `.json` 骨骼数据。
 - 未填写 `version` 时会读取骨骼数据自动检测版本；明确知道版本时仍建议在配置中填写。
 - 各版本 runtime 使用独立命名空间，降低与其他扩展修改 `window.spine` 产生冲突的概率。
@@ -379,7 +379,7 @@ player.dynamic.renderer.postMessage({
 
 ## 四、Canvas 合并与分层
 
-旧逻辑会在人物、卡牌或预览 DOM 上反复创建 Canvas，容易触发浏览器 WebGL 上下文上限。本次改为“每个职责层一个共享 Canvas”，DOM 只创建逻辑容器：
+普通特效、人物动皮与动态背景各自使用独立的画布。
 
 | 层 | Canvas | 默认层级 | 用途 |
 | --- | --- | ---: | --- |
@@ -389,11 +389,9 @@ player.dynamic.renderer.postMessage({
 | 动态底背景 | `decadeUI-canvas-background` | -1 | 页面底背景动画 |
 
 - 多个人物动皮共享人物动皮 Canvas，通过容器绑定到各自人物 DOM。
-- 普通特效共享全屏特效 Canvas，相对人物或卡牌播放时不再创建新 Canvas。
+- 普通特效和人物上的特效共享全屏画布。绑定卡牌的特效通过独立播放器池跟随卡牌的变换，空闲后回收。
 - Canvas 和内部容器会随窗口 resize 更新尺寸和定位。
 - 资源按引用计数复用和释放，减少重复加载、WebGL context 和显存占用。
-
-这里的“合并 Canvas”不是把所有内容强塞进同一个层，而是取消逐人物、逐 DOM Canvas，按底层、人物、全屏特效和背景职责保留必要的共享层。
 
 ## 五、人物层级大幅下调
 
@@ -405,7 +403,7 @@ player.dynamic.renderer.postMessage({
 ## 六、动态背景回归
 
 - 设置中恢复“动态背景”选项，当前选项由 `src/skins/dynamicBackground.js` 的 `dynamicBackgroundConfig` 自动生成。
-- 当前内置“关闭”“曹金玉-瓷语青花”“赵襄-月痕芳影”。
+- 预设包含“关闭”“曹金玉-瓷语青花”“赵襄-月痕芳影”。两套动皮的资源需自行放入 `assets/dynamic/`。
 - 配置支持主体骨骼和 `beijing` 背景骨骼分层播放。
 - 动态背景使用独立底背景 Canvas，支持窗口 resize。
 - 修复 `game.documentZoom` 导致的背景骨骼视觉缩放异常，使不同页面缩放下保持接近的显示尺寸。

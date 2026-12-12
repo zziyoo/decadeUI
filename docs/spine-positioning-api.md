@@ -347,7 +347,7 @@ const effect = decadeUI.loopSpine({
 });
 ```
 
-相对某个 DOM 播放仍然使用同一个全屏特效 Canvas，只创建逻辑容器：
+资源加载期间也可以通过返回的句柄调用 `decadeUI.stopSpine(effect)`。绑定人物的特效使用全屏画布，绑定卡牌的特效由卡牌播放器池管理。以下示例将特效定位到人物中心。
 
 ```javascript
 decadeUI.playSpine(
