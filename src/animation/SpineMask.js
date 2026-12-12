@@ -1,12 +1,12 @@
 /**
  * SpineMask - SVG 风格的复杂遮罩支持
- * 
+ *
  * 替代 PIXI.Graphics 遮罩，支持：
  * 1. SVG Path 遮罩（贝塞尔曲线、弧线等复杂形状）
  * 2. 矩形遮罩（含圆角）
  * 3. 露头遮罩（与原版 drawMask 兼容）
  * 4. 组合遮罩（多个形状组合）
- * 
+ *
  * 遮罩通过 WebGL scissor 裁剪或 Canvas2D + WebGL 纹理混合实现
  */
 
@@ -14,7 +14,7 @@ class SpineMask {
   /**
    * 创建矩形遮罩
    * @param {number} x - 左上角 X
-   * @param {number} y - 左上角 Y  
+   * @param {number} y - 左上角 Y
    * @param {number} width - 宽度
    * @param {number} height - 高度
    * @param {number} [radius=0] - 圆角半径
@@ -174,6 +174,7 @@ class SpineMask {
       case 'othersOff':
         SpineMask._drawOthersOffOutcropPlayerPath(path, w, h);
         break;
+      case 'threedol':
       case 'onlineUI':
         SpineMask._drawOnlineUIOutcropPlayerPath(path, w, h);
         break;
@@ -244,7 +245,7 @@ static _drawComplexOutcropPlayerPath(path, w, h,r=0.07) {
     path.bezierCurveTo(w * (1 - r), h * r, w * (1 - r), 0, w * 0.76, 0);
     path.closePath();
   }
-  
+
   // 移动版遮罩路径
   static _drawMobileOutcropPlayerPath(path, w, h, radiusRatio = 0.07) {
     // 四个角统一按宽度计算；默认半径为 0.07 * w。
@@ -447,6 +448,7 @@ static _drawComplexOutcropPlayerPath(path, w, h,r=0.07) {
       // }
 
       // Online
+      case 'threedol':
       case 'onlineUI': {
         const normalMask = SpineMask.rect(0, 0, w, h,0.05*w);
         const outcropPlayerMask = SpineMask.lutou(w, h, false, lutouStyle);

@@ -190,7 +190,6 @@ export function onDynamicSkinClick(value) {
 	lib.config.dynamicSkin = value;
 	if (window.decadeUI) {
 		decadeUI.config.dynamicSkin = !!value;
-		decadeUI.CUR_DYNAMIC = 0;
 		const players = [...new Set([...(game.players || []), ...(game.dead || [])].filter(Boolean))];
 		if (value) players.forEach(player => player._decadeUIApplyDynamicSkin?.());
 		else players.forEach(player => player.stopDynamic?.());

@@ -1,5 +1,5 @@
 import { AnimationPlayer } from "./AnimationPlayer.js";
-import { AnimationPlayerPool } from "./AnimationPlayerPool.js";
+import { AnimationPlayerPool, PendingCardAnimation } from "./AnimationPlayerPool.js";
 import { SharedAnimationPlayer } from "./SharedAnimationPlayer.js";
 import { assetList } from "./configs/assetList.js";
 import { initSkillAnimations } from "./initAnimations.js";
@@ -31,8 +31,6 @@ const assetLoadStage = {
 	"globaltexiao/shanghaishuzi/shuzi": LOAD_ARENA_READY,
 	"globaltexiao/shanghaishuzi/SZN_shuzi": LOAD_ARENA_READY,
 };
-
-const loadingState = new Map();
 
 function isAnimationDebugEnabled(...keys) {
 	const flag = globalThis.window?.decadeUIAnimationDebug ?? globalThis.window?.dcdAnimDebug;
@@ -104,35 +102,6 @@ function setupGameAnimation(lib, game, ui, get, ai, _status) {
 		const baseCapPlaySpineTo = animation.cap.playSpineTo;
 		const getFileType = name => assetList.find(asset => asset.name === name)?.fileType || "skel";
 		const capHasSpine = name => animation.cap.hasSpine?.(name);
-		const ensureLoaded = (name, player, useCap, callback) => {
-			if (useCap ? capHasSpine(name) : player?.hasSpine?.(name)) {
-				callback();
-				return;
-			}
-			const key = (useCap ? "cap:" : "") + name;
-			if (loadingState.get(key) === "loading") {
-				const callbackKey = key + "_cb";
-				loadingState.set(callbackKey, [...loadingState.get(callbackKey) || [], callback]);
-				return;
-			}
-			loadingState.set(key, "loading");
-			const done = () => {
-				loadingState.set(key, "loaded");
-				callback();
-				const callbackKey = key + "_cb";
-				(loadingState.get(callbackKey) || []).forEach(fn => fn());
-				loadingState.delete(callbackKey);
-			};
-			const fail = () => loadingState.set(key, "error");
-			if (useCap) {
-				animation.cap.loadSpine(name, getFileType(name), done, fail);
-			} else {
-				player.loadSpine(name, getFileType(name), () => {
-					player.prepSpine(name);
-					done();
-				}, fail);
-			}
-		};
 
 		animation.playSpine = function (sprite, position) {
 			if (!sprite) return;
@@ -144,18 +113,6 @@ function setupGameAnimation(lib, game, ui, get, ai, _status) {
 				delete cardPosition.parent;
 				return animation.cap.playSpineTo(parent, sprite, cardPosition);
 			}
-			const loop = typeof sprite === "object" && !!sprite.loop;
-			const playerLoop = loop && parent instanceof HTMLElement && parent.classList.contains("player");
-			const loopToken = playerLoop ? (parent._decadeLoopSpineToken = (parent._decadeLoopSpineToken || 0) + 1) : 0;
-			const playLoaded = () => {
-				if (
-					playerLoop &&
-					(parent._decadeLoopSpineToken !== loopToken || !parent.isConnected || !parent.classList.contains("selectable"))
-				) {
-					return;
-				}
-				return basePlaySpine.call(this, sprite, position);
-			};
 			if (isAnimationDebugEnabled("play", name)) {
 				const payload = {
 					stage: "gameIntegration.playSpine",
@@ -182,25 +139,21 @@ function setupGameAnimation(lib, game, ui, get, ai, _status) {
 				pushAnimationDebug("play-entry", payload);
 				console.warn("[DCD-ANIM play-entry]", safeDebugString(payload));
 			}
-			if (this.hasSpine(name)) return playLoaded();
-			ensureLoaded(name, this, false, playLoaded);
-		};
-		animation.loopSpine = function (sprite, position) {
-			if (typeof sprite == "string") sprite = { name: sprite, loop: true };
-			else if (sprite) sprite.loop = true;
-			return this.playSpine(sprite, position);
+			// 先返回可停止的句柄，资源去重和加载由共享渲染器处理。
+			const data = typeof sprite === "string" ? { name } : { ...sprite };
+			if (!data.skelType && !data.json) data.skelType = getFileType(name);
+			return basePlaySpine.call(this, data, position);
 		};
 		animation.stopSpine = function (handle) {
+			if (handle instanceof PendingCardAnimation) return handle.stop();
 			if (handle instanceof APNode) {
-				for (const cardPlayer of animation.cap.animations) {
-					const stopped = cardPlayer.stopSpine(handle);
-					if (stopped) return stopped;
-				}
+				const player = animation.cap.animations.find(ap => ap.nodes.includes(handle));
+				return player?.stopSpine(handle) ?? null;
 			}
 			return baseStopSpine.call(this, handle);
 		};
 		animation.stopSpineAll = function () {
-			for (const cardPlayer of animation.cap.animations) cardPlayer.stopSpineAll();
+			animation.cap.stopSpineAll();
 			return baseStopSpineAll.call(this);
 		};
 		animation.cap.playSpineTo = function (node, sprite, position) {
@@ -224,34 +177,24 @@ function setupGameAnimation(lib, game, ui, get, ai, _status) {
 				pushAnimationDebug("cap-play-entry", payload);
 				console.warn("[DCD-ANIM cap-play-entry]", safeDebugString(payload));
 			}
-			if (capHasSpine(name)) return baseCapPlaySpineTo.call(this, node, sprite, position);
-			ensureLoaded(name, null, true, () => baseCapPlaySpineTo.call(this, node, sprite, position));
+			if (!capHasSpine(name)) animation.cap.loadSpine(name, sprite.skelType || (sprite.json ? "json" : getFileType(name)));
+			return baseCapPlaySpineTo.call(this, node, sprite, position);
 		};
 
 		const groupedAssets = [[], [], [], []];
 		assetList.forEach(asset => groupedAssets[assetLoadStage[asset.name] ?? LOAD_IDLE].push(asset));
-		const preload = (assets, limit, callback) => {
-			if (!assets.length) return callback?.();
+		const preload = (assets, limit) => {
 			const queue = [...assets];
-			let running = 0;
-			let doneCount = 0;
 			const next = () => {
-				while (running < limit && queue.length) {
+				while (queue.length) {
 					const asset = queue.shift();
-					const useCap = asset.follow;
-					if (useCap ? capHasSpine(asset.name) : animation.hasSpine(asset.name)) {
-						doneCount++;
-						continue;
-					}
-					running++;
-					ensureLoaded(asset.name, animation, useCap, () => {
-						running--;
-						if (++doneCount === assets.length) callback?.();
-						else next();
-					});
+					const player = asset.follow ? animation.cap : animation;
+					if (player.hasSpine(asset.name)) continue;
+					player.loadSpine(asset.name, asset.fileType || "skel", next, next);
+					break;
 				}
 			};
-			next();
+			for (let i = 0; i < limit; i++) next();
 		};
 
 		preload(groupedAssets[LOAD_NOW], 2);

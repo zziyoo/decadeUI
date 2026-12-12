@@ -1,6 +1,6 @@
 import { lib, game, _status } from "noname";
 import "../../animation/utils.js";
-import { getSharedDynamicRenderer as i } from "../../animation/SharedDynamicPlayer.js";
+import { getSharedDynamicRenderer } from "../../animation/SharedDynamicPlayer.js";
 import { applyGroupCapImage } from "../../../ui/character/skins/shousha.js";
 function isDynamicSkinEnabled() {
 	return !0 === window.decadeUI?.config?.dynamicSkin || "on" === window.decadeUI?.config?.dynamicSkin;
@@ -53,29 +53,31 @@ function normalizeLegacyDynamicSkin(skin, ignoreClip) {
 	if (ignoreClip) data.clipSlots = void 0;
 	return data;
 }
-function n(n, e, o, r) {
-	if (((e = !0 === e), void 0 === n)) return console.error("playDynamic: 参数1不能为空");
-	console.log("[十周年UI调试-playDynamic] 调用十周年UI的playDynamic, player=", this?.name, "isDeputy=", e, "skinName=", n?.name);
-	const sharedRenderer = i();
-	let t = this.dynamic;
-	let background;
-	if (t && !t._decadeSharedDynamic) {
+function playerPlayDynamic(sprite, isDeputy, outcropMask, ignoreClip) {
+	if (sprite === undefined) return console.error("playDynamic: 参数1不能为空");
+	isDeputy = isDeputy === true;
+	const skin = normalizeLegacyDynamicSkin(sprite, ignoreClip);
+	const sharedRenderer = getSharedDynamicRenderer();
+	if (this.dynamic && !this.dynamic._decadeSharedDynamic) {
 		try {
-			t.stopAll?.();
-			t.canvas?.remove?.();
+			this.dynamic.stopAll?.();
+			this.dynamic.canvas?.remove?.();
 		} catch (error) {
 			console.warn("[十周年UI] 迁移旧动态皮肤实例时停止旧播放器失败", error);
 		}
-		t = null;
+		this.dynamic = null;
 	}
-	(t ? (e ? t.deputy && (t.stop(t.deputy), (t.deputy = null)) : t.primary && (t.stop(t.primary), (t.primary = null))) : ((t = sharedRenderer.getPlayerState(this).api), (this.dynamic = t)),
-		(n = normalizeLegacyDynamicSkin(n, r)),
-		(background = n.background),
-		this.$dynamicWrap.parentNode !== this && this.appendChild(this.$dynamicWrap),
-		(t.outcropMask = o ?? (window.decadeUI?.config?.dynamicSkinOutcrop || false)));
-	const a = sharedRenderer.play(this, n, e);
-	applyDynamicBackground(this, background, e);
-	(e ? (t.deputy = a) : (t.primary = a), this.classList.add(e ? "d-skin2" : "d-skin"));
+	// 同槽换肤由共享渲染器原位替换，避免先停止最后一槽导致整个实例被销毁。
+	if (!sharedRenderer.play(this, skin, isDeputy)) return;
+	const state = sharedRenderer.getPlayerState(this);
+	this.dynamic = state.api;
+	if (outcropMask != null) state.api.outcropMask = outcropMask;
+	if (!state.counted && this.classList.contains("player") && window.decadeUI) {
+		state.counted = true;
+		decadeUI.CUR_DYNAMIC = (decadeUI.CUR_DYNAMIC ?? 0) + 1;
+	}
+	applyDynamicBackground(this, skin.background, isDeputy);
+	this.classList.add(isDeputy ? "d-skin2" : "d-skin");
 	if (this.node?.cap) applyGroupCapImage(this.node.cap, this.node.campWrap?.dataset?.camp || this.group);
 	// 皮肤切换的攻击、出场、特殊动作都依赖这一步完成出框 Worker
 	// 的资源预加载。旧播放器在自己的播放生命周期里调用它；共享播放器
@@ -83,18 +85,34 @@ function n(n, e, o, r) {
 	const skinSwitch = window.skinSwitch;
 	if ("function" == typeof skinSwitch?.chukuangPlayerInit) {
 		try {
-			skinSwitch.chukuangPlayerInit(this, !e, n.player || n);
+			skinSwitch.chukuangPlayerInit(this, !isDeputy, skin.player || skin);
 		} catch (error) {
 			console.warn("[十周年UI] 初始化皮肤切换出框播放链失败", error);
 		}
 	}
 }
-function e(i, n) {
-	const e = this.dynamic;
-	e &&
-		((n = !0 === n),
-		(i = !0 === i) && e.primary ? (e.stop(e.primary), (e.primary = null)) : n && e.deputy ? (e.stop(e.deputy), (e.deputy = null)) : i || n || (e.stopAll(), (e.primary = null), (e.deputy = null)),
-		e.primary || e.deputy || (e.stopAll?.(), this.classList.remove("d-skin", "d-skin2"), this.$dynamicWrap.remove()));
+function playerStopDynamic(primary, deputy) {
+	const dynamic = this.dynamic;
+	if (!dynamic) return;
+	const stopPrimary = primary === true;
+	const stopDeputy = deputy === true;
+	if (stopPrimary === stopDeputy) {
+		dynamic.stopAll();
+		dynamic.primary = dynamic.deputy = null;
+	} else {
+		const slot = stopPrimary ? "primary" : "deputy";
+		if (!dynamic[slot]) return;
+		dynamic.stop(dynamic[slot]);
+		dynamic[slot] = null;
+	}
+	// 旧播放器没有共享容器的清理回调。
+	if (dynamic._decadeSharedDynamic) return;
+	if (!dynamic.primary) this.classList.remove("d-skin");
+	if (!dynamic.deputy) this.classList.remove("d-skin2");
+	if (!dynamic.primary && !dynamic.deputy) {
+		this.$dynamicWrap?.remove();
+		this.dynamic = null;
+	}
 }
 function t() {
 	const i = window.decadeUI;
@@ -109,7 +127,6 @@ function t() {
 	const n = i.dynamicSkin;
 	if (!n) return;
 	const e = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
-	let t = !1;
 	e.forEach((e, a) => {
 		const r = n[e];
 		if (!r) return;
@@ -124,7 +141,7 @@ function t() {
 			(i.player || void 0 !== i._transform) && (n.player = { ...(i.player || {}), ...(void 0 !== i._transform && { _transform: i._transform }) });
 			return n;
 		})(s);
-		(s.background && (d.background = s.background), this.playDynamic(d, 1 === a), t || ((t = !0), i.CUR_DYNAMIC++));
+		this.playDynamic(d, 1 === a);
 	});
 }
 function o() {
@@ -142,7 +159,7 @@ function o() {
 	const restoreSharedDynamicEntry = () => {
 		const defineEntry = target => {
 			if (!target) return;
-			for (const [key, value] of [["playDynamic", n], ["stopDynamic", e]]) {
+			for (const [key, value] of [["playDynamic", playerPlayDynamic], ["stopDynamic", playerStopDynamic]]) {
 				const descriptor = Object.getOwnPropertyDescriptor(target, key);
 				if (descriptor && descriptor.configurable === false) continue;
 				Object.defineProperty(target, key, {
@@ -156,8 +173,8 @@ function o() {
 		// 千幻的换肤预览和大头像不一定是 game.player，而是直接调用这两个
 		// 公开函数；它们也必须进入同一共享播放入口，否则仍会实例化旧
 		// DynamicPlayer/AnimationPlayer 并用固定 runtime 解析新版 atlas。
-		lib.qhly_playdynamic = n;
-		lib.qhly_stopdynamic = e;
+		lib.qhly_playdynamic = playerPlayDynamic;
+		lib.qhly_stopdynamic = playerStopDynamic;
 		defineEntry(lib.element.player);
 		for (const player of game.players || []) {
 			const oldDynamic = player.dynamic;
@@ -174,11 +191,11 @@ function o() {
 					console.warn("[十周年UI] 停止千幻旧动皮播放器失败", error);
 				}
 				player.dynamic = null;
-				if (primary) n.call(player, primary.player || primary, false);
-				if (deputy) n.call(player, deputy.player || deputy, true);
+				if (primary) playerPlayDynamic.call(player, primary.player || primary, false);
+				if (deputy) playerPlayDynamic.call(player, deputy.player || deputy, true);
 			}
 		}
 	};
 	lib.arenaReady?.push?.(() => setTimeout(restoreSharedDynamicEntry, 0));
 }
-export { t as playerApplyDynamicSkin, n as playerPlayDynamic, e as playerStopDynamic, o as setupDynamicSkinOutHook };
+export { t as playerApplyDynamicSkin, playerPlayDynamic, playerStopDynamic, o as setupDynamicSkinOutHook };

@@ -31,6 +31,7 @@ import { setupSkillDieAudio, setupAudioHooks, setupEnhancedAudio, setupCharacter
 
 // 皮肤模块
 import { setupDynamicSkin } from "./skins/dynamicSkin.js";
+import { setupDecadeAnimationTools } from "./skins/decadeAnimationTools.js";
 
 // UI模块
 import { registerLegacyModules } from "./ui/progress-bar.js";
@@ -80,7 +81,6 @@ export const finalizeDecadeUICore = (decadeUI, config) => {
 	setupEquipHand();
 	setupLuckyCard();
 	setupExtensionToggle();
-	setupSpinePreviewMenu();
 	setupStyleHotkeys();
 	setupDisableBrowserShortcuts();
 	setupConfigWindow();
@@ -95,6 +95,8 @@ export const finalizeDecadeUICore = (decadeUI, config) => {
 	setupAudioHooks();
 	setupCharacterAudio();
 	setupDynamicSkin();
+	setupDecadeAnimationTools();
+	setupSpinePreviewMenu();
 	setupWelcomeDialog(lib.extensionPack.十周年UI);
 
 	console.timeEnd(decadeUIName);

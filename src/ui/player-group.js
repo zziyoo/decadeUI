@@ -49,7 +49,7 @@ function handleGroupStyleV2(group) {
 					img.src = url;
 				});
 
-			if (decadeUI.config.newDecadeStyle === "onlineUI") {
+			if (["onlineUI", "threedol"].includes(decadeUI.config.newDecadeStyle)) {
 				create();
 				return;
 			}

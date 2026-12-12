@@ -161,8 +161,8 @@ body > .background {
 	bottom: 0;
 }
 
-#arena[data-new-decade-style="onlineUI"][data-right-layout="on"] > .hand-wrap,
-#arena[data-new-decade-style="onlineUI"][data-right-layout="on"] > .hand-back {
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-right-layout="on"] > .hand-wrap,
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-right-layout="on"] > .hand-back {
 	left: 230px;
 	right: 390px;
 	bottom: 0;
@@ -191,8 +191,8 @@ body > .background {
 	bottom: 0;
 }
 
-#arena[data-new-decade-style="onlineUI"][data-alone-equip="off"][data-right-layout="on"] > .hand-wrap,
-#arena[data-new-decade-style="onlineUI"][data-alone-equip="off"][data-right-layout="on"] > .hand-back {
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-alone-equip="off"][data-right-layout="on"] > .hand-wrap,
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-alone-equip="off"][data-right-layout="on"] > .hand-back {
 	right: 390px !important;
 }
 
@@ -800,12 +800,12 @@ body[data-style="babysha"] .hand-cards > .handcards > .card {
 }
 
 /* 龙尾背景图 */
-body[data-style="onlineUI"] #arena[data-long-level="three"] > .player > .wei,
+body:is([data-style="onlineUI"], [data-style="threedol"]) #arena[data-long-level="three"] > .player > .wei,
 body[data-style="babysha"] #arena[data-long-level="three"] > .player > .wei {
 	background-image: url("../../image/ui/frame/long_yu2.png");
 }
 
-body[data-style="onlineUI"] #arena[data-long-level="five"] > .player > .wei,
+body:is([data-style="onlineUI"], [data-style="threedol"]) #arena[data-long-level="five"] > .player > .wei,
 body[data-style="babysha"] #arena[data-long-level="five"] > .player > .wei {
 	background-image: url("../../image/ui/frame/long_yan2.png");
 }

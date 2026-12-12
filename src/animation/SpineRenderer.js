@@ -341,11 +341,12 @@ class SpineNode {
       this.state.clearListeners();
       this.state.clearTracks();
     }
-    // 通过容器的反向引用释放 spine 资源引用计数
-    if (this._assetFilename && this.container?._renderer) {
-      this.container._renderer._releaseSpineAsset(this._assetFilename);
+    // 异步播放可能在节点挂入容器之前就被取消。
+    if (this._assetFilename) {
+      this._assetRenderer?._releaseSpineAsset(this._assetFilename);
       this._assetFilename = null;
     }
+    this._assetRenderer = null;
     this.skeleton = null;
     this.state = null;
     this.container = null;
@@ -773,6 +774,7 @@ class SpineRenderer {
     this.spineComponents = {}; // version → { shader, batcher, skeletonRenderer, assetManager, assets, skeletons }
     this._pendingComponents = {}; // version → Promise (防止并发创建的竞态)
     this.gl = null;
+    this._assetLoads = new Map(); // filename → 正在进行的加载
     this.loadedAssets = {}; // basePath → { skelType, name, version }
     this._versionCache = {}; // filename|skelType → version string
     this._maskDebugEnabled = false; // 遮罩调试日志（排查完问题后设为false）
@@ -957,12 +959,12 @@ class SpineRenderer {
 
   /**
    * WebGL 上下文恢复后，利用 spine 运行时内置的 restore() 机制重建所有 GL 资源
-   * 
+   *
    * spine 运行时的 ManagedWebGLRenderingContext 有两个分支：
    *   分支1（传入 canvas）：自动注册 webglcontextrestored 处理器
    *   分支2（传入 GL context）：不注册任何处理器
    * 我们传入的是原始 GL context（分支2），所以需要手动触发恢复。
-   * 
+   *
    * restore() 机制：
    *   - Shader.restore() → 重新编译 shader program
    *   - Mesh.restore() → 重建 vertex/index buffer
@@ -993,6 +995,7 @@ class SpineRenderer {
     }
     this.spineComponents = {};
     this._pendingComponents = {};
+    this._assetLoads.clear();
     this.loadedAssets = {};
     this._versionCache = {};
     this._assetRefCount = {};
@@ -1040,7 +1043,11 @@ class SpineRenderer {
         // AssetManager 的每个 GLTexture 也有自己的 context
         // 遍历 assetManager.assets 找到所有 GLTexture
         if (components.assetManager?.assets) {
-          for (const [path, asset] of Object.entries(components.assetManager.assets)) {
+          for (const asset of Object.values(components.assetManager.assets)) {
+            // 4.x 页纹理由图集持有，同名页也可能对应不同的 GL 上下文。
+            for (const page of asset?.pages || []) {
+              if (page.texture?.context) contexts.push(page.texture.context);
+            }
             if (asset && typeof asset.restore === 'function' && asset.context) {
               contexts.push(asset.context);
             }
@@ -1412,39 +1419,31 @@ class SpineRenderer {
    * 4.0+: 使用 assetManager.loadTextureAtlas（自动解析atlas+加载纹理）
    * 3.x:  使用手动解析atlas文本 + TextureAtlasReader + 逐个加载纹理
    */
-  async loadSpineAssets(filename, skelType = 'skel') {
-    skelType = skelType.toLowerCase();
-
-    // 已加载（上下文恢复后 GL 资源由 _restoreSpineGLResources 重建，无需重载）
+  async loadSpineAssets(filename, skelType = 'skel', version) {
     if (this.loadedAssets[filename]) return true;
-
-    // 检测版本（同时确定实际文件类型：skel 或 json）
-    const version = await this._detectVersion(filename, skelType);
-    let actualType = this._getActualSkelType(filename, skelType);
-    if (actualType !== skelType) {
-    // console.log("[十周年UI调试] loadSpineAssets: skelType变化", skelType, "→", actualType);
-      skelType = actualType;
+    // 同名骨骼只能有一次在途加载，否则重复加载会覆盖纹理和图集引用。
+    if (this._assetLoads.has(filename)) return this._assetLoads.get(filename);
+    const loading = this._loadSpineAssets(filename, skelType.toLowerCase(), normalizeSpineVersion(version));
+    this._assetLoads.set(filename, loading);
+    try {
+      return await loading;
+    } finally {
+      if (this._assetLoads.get(filename) === loading) this._assetLoads.delete(filename);
     }
-    // console.log("[十周年UI调试] loadSpineAssets:", filename, "version=" + version, "skelType=" + skelType, "cordova=" + !!globalThis.window?.cordova);
+  }
 
-    // 尝试加载
-    let success = await this._doLoadSpine(filename, skelType, version);
-    // console.log("[十周年UI调试] loadSpineAssets: _doLoadSpine结果=" + success, filename);
+  async _loadSpineAssets(filename, skelType, versionHint) {
+    const version = versionHint || await this._detectVersion(filename, skelType);
+    skelType = this._getActualSkelType(filename, skelType);
 
-    // 如果 skel 格式加载失败，自动尝试 json 格式（文件可能是 .json 但 skelType 传错了）
-    if (!success && skelType === 'skel') {
-      // console.log("[十周年UI调试] loadSpineAssets: skel失败，尝试json");
-      // 清除 skel 缓存，用 json 类型重新检测
-      delete this._versionCache[filename + '|skel'];
-      delete this._versionCache[filename + '|skel:actualType'];
-      const jsonVersion = await this._detectVersion(filename, 'json');
-      if (jsonVersion) {
-        success = await this._doLoadSpine(filename, 'json', jsonVersion);
-        // console.log("[十周年UI调试] loadSpineAssets: json重试结果=" + success, filename);
-      }
-    }
+    const success = await this._doLoadSpine(filename, skelType, version);
+    if (success || skelType !== 'skel') return success;
 
-    return success;
+    // 版本检测时无法读取文件，也可能在实际加载时才发现需要回退到 JSON。
+    delete this._versionCache[filename + '|skel'];
+    delete this._versionCache[filename + '|skel:actualType'];
+    const jsonVersion = versionHint || await this._detectVersion(filename, 'json');
+    return this._doLoadSpine(filename, 'json', jsonVersion);
   }
 
   /**
@@ -1459,101 +1458,70 @@ class SpineRenderer {
     if (!components) return false;
 
     const assetManager = components.assetManager;
-    const isVer4 = version === '4.0' || version === '4.1' || version === '4.2';
-
-    if (isVer4) {
-      // 4.0+ 模式（与皮肤切换 Animation4_0.loadSpine 一致）
-      // 使用 assetManager.loadTextureAtlas 自动处理 atlas 解析和纹理加载
-      return new Promise((resolve) => {
-        const onerror = () => {
-          console.error(`[SpineRenderer] loadSpine: [${filename}] 加载失败.`);
-          resolve(false);
-        };
-        if (skelType === 'json') {
-          assetManager.loadText(filename + '.json', () => {
-            assetManager.loadTextureAtlas(filename + '.atlas', () => {
-              this.loadedAssets[filename] = { name: filename, skelType: skelType, version };
-              this._pendingAssets.add(filename);
-              this._pendingAssetsTime.set(filename, Date.now());
-              this._trackAssetLoad(filename);
-              resolve(true);
-            }, onerror);
-          }, onerror);
-        } else {
-          assetManager.loadBinary(filename + '.skel', () => {
-            assetManager.loadTextureAtlas(filename + '.atlas', () => {
-              this.loadedAssets[filename] = { name: filename, skelType: skelType, version };
-              this._pendingAssets.add(filename);
-              this._pendingAssetsTime.set(filename, Date.now());
-              this._trackAssetLoad(filename);
-              resolve(true);
-            }, onerror);
-          }, onerror);
+    const load = (method, path) => new Promise(resolve => {
+      assetManager[method](path, () => resolve(true), () => resolve(false));
+    }).catch(error => {
+      console.warn(`[SpineRenderer] 无法加载 ${path}`, error);
+      return false;
+    });
+    const asset = { name: filename, skelType, version };
+    const skeleton = load(skelType === 'json' ? 'loadText' : 'loadBinary', filename + '.' + skelType);
+    let success;
+    if (version.startsWith('4.')) {
+      // 4.x 由运行时加载图集并管理纹理。
+      success = await skeleton && await load('loadTextureAtlas', filename + '.atlas');
+      if (success) {
+        // 图集会自行 dispose 页纹理。只移除指向该纹理的别名，避免全量清理时重复释放，
+        // 也不能误删并发图集已写入同一路径的新纹理。
+        const atlas = assetManager.get(filename + '.atlas');
+        const prefix = this._getPathPrefix(filename);
+        for (const page of atlas.pages) {
+          const path = prefix + page.name;
+          if (assetManager.assets[path] === page.texture) delete assetManager.assets[path];
         }
-      });
+      }
     } else {
-      // 3.x 模式（与皮肤切换 Animation3_6.loadSpine 一致）
-      const spineLib = getSpineLib(version);
-      return new Promise((resolve) => {
-        const reader = {
-          name: filename,
-          skelType: skelType,
-          loaded: 0,
-          errors: 0,
-          toLoad: 2,
-          onerror: () => {
-            reader.toLoad--;
-            reader.errors++;
-            if (reader.toLoad === 0) {
-              console.error(`[SpineRenderer] loadSpine: [${filename}] 加载失败.`);
-              resolve(false);
-            }
-          },
-          onload: () => {
-            reader.toLoad--;
-            reader.loaded++;
-            if (reader.toLoad === 0 && reader.errors === 0) {
-              this.loadedAssets[filename] = { name: filename, skelType: skelType, version };
-              this._pendingAssets.add(filename);
-              this._pendingAssetsTime.set(filename, Date.now());
-              this._trackAssetLoad(filename);
-              resolve(true);
-            } else if (reader.toLoad === 0) {
-              resolve(false);
-            }
-          },
-          // atlas 文本加载回调：解析 atlas 获取纹理页名，加载纹理
-          ontextLoad: (path, data) => {
-            const atlasReader = new spineLib.TextureAtlasReader(data);
-            const prefix = this._getPathPrefix(filename);
-            let imageName = null;
-
-            for (; ;) {
-              const line = atlasReader.readLine();
-              if (line === null) break;
-              const trimmed = line.trim();
-              if (trimmed.length === 0) {
-                imageName = null;
-              } else if (!imageName) {
-                imageName = trimmed;
-                reader.toLoad++;
-                assetManager.loadTexture(prefix + imageName, reader.onload, reader.onerror);
-              }
-            }
-
-            reader.onload(path, data);
-          },
-        };
-
-        if (skelType === 'json') {
-          assetManager.loadText(filename + '.json', reader.onload, reader.onerror);
-        } else {
-          assetManager.loadBinary(filename + '.skel', reader.onload, reader.onerror);
-        }
-
-        assetManager.loadText(filename + '.atlas', reader.ontextLoad, reader.onerror);
-      });
+      const results = await Promise.all([skeleton, load('loadText', filename + '.atlas')]);
+      success = results.every(Boolean) && this.spineComponents[version] === components
+        && await this._loadAtlasPages(components, asset, load);
     }
+
+    if (!success || this.spineComponents[version] !== components) {
+      // 多页图集中任意一页加载失败，也要归还其余页面的引用。
+      this._disposeAssetTextures(filename, asset, components);
+      return false;
+    }
+    this.loadedAssets[filename] = asset;
+    this._pendingAssets.add(filename);
+    this._pendingAssetsTime.set(filename, Date.now());
+    this._trackAssetLoad(filename);
+    return true;
+  }
+
+  // 3.x 以实际页路径为键。并发加载的图集也必须共享同一份 GPU 纹理。
+  async _loadAtlasPages(components, asset, load) {
+    const spineLib = getSpineLib(asset.version);
+    const reader = new spineLib.TextureAtlasReader(components.assetManager.get(asset.name + '.atlas'));
+    const prefix = this._getPathPrefix(asset.name);
+    const paths = new Set();
+    let nextPage = true;
+    for (let line = reader.readLine(); line !== null; line = reader.readLine()) {
+      const name = line.trim();
+      if (nextPage && name) paths.add(prefix + name);
+      nextPage = !name;
+    }
+    asset.pages = [...paths];
+    const pages = components.texturePages ??= new Map();
+    const results = await Promise.all(asset.pages.map(path => {
+      let page = pages.get(path);
+      if (!page) {
+        page = { refs: 0, ready: load('loadTexture', path) };
+        pages.set(path, page);
+      }
+      page.refs++;
+      return page.ready;
+    }));
+    return results.every(Boolean);
   }
 
   // ==================== 骨骼创建（AnimationPlayer.prepSpine 模式）====================
@@ -1562,8 +1530,10 @@ class SpineRenderer {
    * 创建 SpineNode 实例（使用对应版本的 spineLib）
    */
   async createSpineNode(filename, meta = {}) {
-    const skelType = meta.skelType || 'skel';
-    const version = meta.version || this.loadedAssets[filename]?.version || await this._detectVersion(filename, skelType);
+    // 预加载或从 skel 回退到 json 后，应按实际加载的格式和版本创建节点。
+    const asset = this.loadedAssets[filename];
+    const skelType = asset?.skelType || meta.skelType || 'skel';
+    const version = asset?.version || meta.version || await this._detectVersion(filename, skelType);
 
     const components = this.spineComponents[version];
     if (!components) {
@@ -1639,7 +1609,7 @@ class SpineRenderer {
       skeleton.getBounds(bounds.offset, bounds.size, []);
 
       // 创建节点
-      const node = new SpineNode(skeleton, state, bounds, { ...meta, version });
+      const node = new SpineNode(skeleton, state, bounds, { ...meta, skelType, version });
 
       // 动画由 DynamicManager.setupSpineAnimation 设置，不在创建时重复设置
       // this._setupAnimation(node, meta);
@@ -1654,6 +1624,7 @@ class SpineRenderer {
 
       // 记录资源文件名 & 增加引用计数（用于纹理生命周期管理）
       node._assetFilename = filename;
+      node._assetRenderer = this;
       this._assetRefCount[filename] = (this._assetRefCount[filename] || 0) + 1;
       // 已被 createSpineNode 消费，移除 pending 保护（交给 refCount 保护）
       this._pendingAssets.delete(filename);
@@ -1722,20 +1693,7 @@ class SpineRenderer {
   destroyContainer(container) {
     const idx = this.containers.indexOf(container);
     if (idx !== -1) this.containers.splice(idx, 1);
-    // 释放容器中所有节点的资源引用
-    for (const node of container.spineNodes) {
-      if (node._assetFilename) {
-        this._releaseSpineAsset(node._assetFilename);
-      }
-      // ImageNode 纹理清理
-      if (!node.isSpine && node._image && this._imageTextures.has(node._image)) {
-        const tex = this._imageTextures.get(node._image);
-        if (this.gl && !this.gl.isContextLost()) {
-          try { this.gl.deleteTexture(tex); } catch (e) {}
-        }
-        this._imageTextures.delete(node._image);
-      }
-    }
+    // 节点在 destroy 中各自释放资源，避免重复扣减共享骨骼的引用。
     container.destroy();
   }
 
@@ -1753,31 +1711,26 @@ class SpineRenderer {
       delete this.loadedAssets[filename];
       delete this._versionCache[filename + '|skel'];
       delete this._versionCache[filename + '|json'];
+      delete this._versionCache[filename + '|skel:actualType'];
       const idx = this._assetLoadOrder.indexOf(filename);
       if (idx !== -1) this._assetLoadOrder.splice(idx, 1);
     }
   }
 
   /**
-   * 释放指定 spine 资源的所有 GPU 纹理。
-   * 遍历对应版本 assetManager 中匹配文件名前缀的资源，调用 GLTexture.dispose()。
+   * 3.x 的图集是纯文本，纹理页只有在最后一个图集释放后才能销毁。
    */
-  _disposeAssetTextures(filename) {
-    const meta = this._loadedAssetsMeta(filename);
-    if (!meta) return;
-    const components = this.spineComponents[meta.version];
-    if (!components?.assetManager) return;
+  _disposeAssetTextures(filename, meta = this.loadedAssets[filename], components = this.spineComponents[meta?.version]) {
+    if (!components?.assetManager || !meta) return;
     const am = components.assetManager;
-    const prefix = filename;
-    // 收集匹配前缀的资源路径
-    const keysToRemove = Object.keys(am.assets).filter(path =>
-      path === prefix ||
-      path === prefix + '.atlas' ||
-      path === prefix + '.json' ||
-      path === prefix + '.skel' ||
-      path.startsWith(prefix + '/') ||
-      path.startsWith(prefix + '\\')
-    );
+    const keysToRemove = [filename + '.atlas', filename + '.' + meta.skelType];
+    for (const path of meta.pages || []) {
+      const page = components.texturePages.get(path);
+      if (page && --page.refs === 0) {
+        components.texturePages.delete(path);
+        keysToRemove.push(path);
+      }
+    }
     for (const path of keysToRemove) {
       const asset = am.assets[path];
       if (asset && typeof asset.dispose === 'function') {
@@ -1788,18 +1741,6 @@ class SpineRenderer {
       if (am.assetsRefCount) delete am.assetsRefCount[path];
       if (am.assetsLoaded) delete am.assetsLoaded[path];
     }
-  }
-
-  /**
-   * 获取已加载资源的元数据（包含 version）
-   */
-  _loadedAssetsMeta(filename) {
-    // loadedAssets 中可能以 filename 本身为 key
-    if (this.loadedAssets[filename]) return this.loadedAssets[filename];
-    // 也可能是 _versionCache 中有版本信息
-    const ver = this._versionCache[filename + '|skel'] || this._versionCache[filename + '|json'];
-    if (ver) return { version: ver };
-    return null;
   }
 
   /**
@@ -1827,6 +1768,7 @@ class SpineRenderer {
           delete this.loadedAssets[oldFile];
           delete this._versionCache[oldFile + '|skel'];
           delete this._versionCache[oldFile + '|json'];
+          delete this._versionCache[oldFile + '|skel:actualType'];
           this._assetLoadOrder.splice(i, 1);
           evicted = true;
           break; // 每次只驱逐一个
@@ -2462,8 +2404,8 @@ class SpineRenderer {
           // 因此在 state.update 之前缓存 skeleton 引用
           const skeleton = node.skeleton;
           const state = node.state;
-          const isVer4 = node.version === '4.0' || node.version === '4.1' || node.version === '4.2';
-          if (isVer4) {
+          // 3.8 和 4.x 通过骨骼缩放和颜色通道控制镜像与透明度。
+          if (typeof skeleton.scaleX === 'number' && typeof skeleton.scaleY === 'number') {
             skeleton.scaleX = Math.abs(skeleton.scaleX) * (node.flipX ? -1 : 1);
             skeleton.scaleY = Math.abs(skeleton.scaleY) * (node.flipY ? -1 : 1);
             skeleton.color.a = node.renderOpacity;
@@ -2897,6 +2839,7 @@ class SpineRenderer {
   // 启动渲染循环
   start() {
     if (this.running) return;
+    this.frameTime = undefined;
     this.running = true;
     this.requestId = requestAnimationFrame(this.render.bind(this));
   }
@@ -3343,6 +3286,7 @@ class SpineRenderer {
     }
     this.spineComponents = {};
     this._pendingComponents = {};
+    this._assetLoads.clear();
     // 释放 ImageNode GPU 纹理
     if (this.gl && !this.gl.isContextLost()) {
       for (const tex of this._imageTextures.values()) {

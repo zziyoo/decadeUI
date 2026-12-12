@@ -20,7 +20,7 @@ function stopChupaiAnimation(animation, player) {
 		delete player.ChupaizhishiXid;
 	}
 	// handle 可能被外部扩展覆盖或提前删除，按父玩家再兜底清理一次。
-	animation.stopDomLoopSpine?.(player);
+	animation.stopTargetIndicator?.(player);
 }
 
 /**
@@ -81,7 +81,7 @@ export function initSkillAnimations(animation) {
 				if (config !== "off" && animConfig) {
 					element.ChupaizhishiXid = animation.playSpine(
 						{ name: animConfig.name, loop: true },
-						{ parent: element, scale: animConfig.scale }
+						{ parent: element, scale: animConfig.scale, targetIndicator: true }
 					);
 				}
 			}, DELAY);
@@ -96,7 +96,7 @@ export function initSkillAnimations(animation) {
 				if (selectable) {
 					// 同一目标进入下一次选牌周期前，先清掉上一次可能遗留的
 					// record/node，禁止通过容器重新显示旧循环动画。
-					animation.stopDomLoopSpine?.(target);
+					animation.stopTargetIndicator?.(target);
 					delete target.ChupaizhishiXid;
 					target.ChupaizhishiXSelectable = true;
 					startAnimation(target);

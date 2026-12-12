@@ -8,7 +8,6 @@ const DEFAULT_PREVIEW_PATH = "extension/十周年UI/assets/dynamic";
 
 let selectorOverlay = null;
 let previewOverlay = null;
-let clickListenerReady = false;
 
 function setActiveItem(container, activeBtn) {
 	container.querySelectorAll(".decade-preview-resource.active, .decade-preview-folder.active").forEach(el => el.classList.remove("active"));
@@ -144,7 +143,7 @@ function openSelector(preferredPlayer) {
 	const panel = createDiv("decade-skin-selector", selectorOverlay);
 	const header = createDiv("decade-skin-tools-header", panel);
 	createDiv("decade-skin-tools-title", header, "动皮切换");
-	// createButton("decade-skin-tools-close", header, "关闭", closeSelector);
+	createButton("decade-skin-tools-close", header, "关闭", closeSelector);
 	const body = createDiv("decade-skin-tools-body", panel);
 	const avatarList = createDiv("decade-skin-avatar-list", body);
 	const skinList = createDiv("decade-skin-list", body);
@@ -295,6 +294,8 @@ function fillActionSelect(state, actions, selected, onChange) {
 }
 
 function cleanupPreviewResource(state, destroyRenderer = false) {
+	state.actionSelect.onchange = null;
+	state.actionSelect.innerHTML = "";
 	if (state.spineContainer && state.spineRenderer) {
 		state.spineRenderer.destroyContainer?.(state.spineContainer);
 	}
@@ -379,19 +380,22 @@ async function previewSpineResource(state, resource) {
 		if (firstAction) node.setAction?.(firstAction, 0);
 		setPreviewStatus(state, resource.base);
 	} catch (error) {
+		if (token !== state.previewToken) return;
+		cleanupPreviewResource(state);
 		console.error("[十周年UI] Spine 预览失败:", error);
 		setPreviewStatus(state, `Spine 预览失败：${error?.message || error}`);
 	}
 }
 
 async function previewSkResource(state, resource) {
-	++state.previewToken;
+	const token = ++state.previewToken;
 	cleanupPreviewResource(state);
 	setPreviewStatus(state, "正在加载 SK龙骨...");
 	state.currentType.textContent = "SK龙骨";
 	try {
 		const player = getLayaSkPlayer();
 		await player.init();
+		if (token !== state.previewToken) return;
 		if (player.canvas) {
 			state.skCanvas = player.canvas;
 			state.restoreSkParent = player.canvas.parentNode;
@@ -411,13 +415,25 @@ async function previewSkResource(state, resource) {
 			alpha: state.alpha,
 			loop: true,
 		});
+		if (token !== state.previewToken) {
+			instance.destroy();
+			return;
+		}
 		state.skInstance = instance;
-		await instance.ready;
+		const loaded = await instance.ready;
+		if (token !== state.previewToken) return;
+		if (!loaded) {
+			cleanupPreviewResource(state);
+			setPreviewStatus(state, "SK 加载失败");
+			return;
+		}
 		const actions = normalizeActionNames(instance.getActions());
 		fillActionSelect(state, actions, actions[0], action => instance.play(action, true));
 		if (actions[0]) instance.play(actions[0], true);
 		setPreviewStatus(state, resource.base);
 	} catch (error) {
+		if (token !== state.previewToken) return;
+		cleanupPreviewResource(state);
 		console.error("[十周年UI] SK 预览失败:", error);
 		setPreviewStatus(state, `SK 预览失败：${error?.message || error}`);
 	}
@@ -528,7 +544,6 @@ function openPreview() {
 	const panel = createDiv("decade-skin-preview", previewOverlay);
 	const header = createDiv("decade-skin-tools-header", panel);
 	createDiv("decade-skin-tools-title", header, "Spine/SK 预览器");
-	// createButton("decade-skin-tools-close", header, "关闭", closePreview);
 	const toolbar = createDiv("decade-preview-toolbar", panel);
 	const pathInput = document.createElement("input");
 	pathInput.className = "decade-preview-path";
@@ -583,7 +598,10 @@ function openPreview() {
 		skCanvasPreviewStyle: null,
 		spineCanvas: null,
 		previewToken: 0,
+		directoryToken: 0,
 		cleanup() {
+			++state.directoryToken;
+			++state.previewToken;
 			cleanupPreviewResource(state, true);
 			window.removeEventListener("resize", state.onResize);
 		},
@@ -597,6 +615,7 @@ function openPreview() {
 	window.addEventListener("resize", state.onResize);
 
 	const loadPath = async path => {
+		const token = ++state.directoryToken;
 		state.currentPath = normalizePath(path || DEFAULT_PREVIEW_PATH);
 		pathInput.value = state.currentPath;
 		game.saveConfig(LAST_PREVIEW_PATH_KEY, state.currentPath);
@@ -605,6 +624,7 @@ function openPreview() {
 		setPreviewStatus(state, "正在读取目录...");
 		try {
 			const { folders, files } = await listDirectory(state.currentPath);
+			if (token !== state.directoryToken) return;
 			for (const folder of folders.sort((a, b) => a.localeCompare(b, "zh-Hans-CN"))) {
 				createButton("decade-preview-folder", fileList, `/${folder}`, () => {
 					setActiveItem(fileList, null);
@@ -624,6 +644,7 @@ function openPreview() {
 			if (!folders.length && !resources.length) createDiv("decade-skin-empty", fileList, "没有找到可预览的 Spine/SK 资源");
 			setPreviewStatus(state, state.currentPath);
 		} catch (error) {
+			if (token !== state.directoryToken) return;
 			console.error("[十周年UI] 预览器读取目录失败", error);
 			setPreviewStatus(state, `读取失败：${error?.message || error}`);
 		}
@@ -638,18 +659,6 @@ function openPreview() {
 		if (event.key === "Enter") loadPath(pathInput.value);
 	});
 	loadPath(pathInput.value);
-}
-
-function setupClickPlayerSelector() {
-	if (clickListenerReady) return;
-	clickListenerReady = true;
-	document.addEventListener("click", event => {
-		if (!lib.config.extension_十周年UI_clickPlayerDynamic) return;
-		const player = event.target?.closest?.("#arena > .player");
-		if (!player) return;
-		if (!collectPlayerAvatars(player).length) return;
-		openSelector(player);
-	}, true);
 }
 
 function setupDecadeAnimationTools() {

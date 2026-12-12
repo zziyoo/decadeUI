@@ -14,46 +14,53 @@ import { getOutcropStyle, getOutcropImagePath, checkImageExists } from "../ui/ou
  * @param {Object} player - 玩家对象
  * @param {string} skillName - 技能名称
  * @param {string} [vice] - 是否为副将，值为"vice"表示副将
- * @returns {void}
+ * @param {string} [color] - 本体技能提示颜色
+ * @returns {Object|void} 可取消的播放句柄
  */
-export function playSkillEffect(player, skillName, vice) {
+export function playSkillEffect(player, skillName, vice, color) {
 	if (!isPlayer(player)) return;
-
 	const anim = decadeUI.animation;
-	if (!anim?.spine?.assets) return;
-	const asset = anim.spine.assets.effect_xianding;
-
-	if (!asset) {
-		console.error("[effect_xianding]特效未加载");
-		return;
-	}
-	if (!asset.ready) anim.prepSpine("effect_xianding");
+	const fallback = () => player.$fullscreenpop?.(skillName, color, vice);
+	if (!anim?.gl || !anim.playSpine) return fallback();
 
 	const isVice = vice === "vice";
-	const camp = player.group;
-	const playerName = getName(player, isVice);
 	const characterName = isVice ? player.name2 : player.name;
+	const camp = player.group;
+	const textures = [];
+	let labels = [];
+	const sprite = {
+		name: "effect_xianding",
+		skelType: "json",
+		prepare: () => Promise.all([
+			getCharacterImagePath(characterName).then(path => loadImage(path, player, characterName)),
+			loadBgImage(camp),
+		]),
+		onready(node, [charImg, bgImg]) {
+			const manager = anim.renderer.spineComponents[node.version].assetManager;
+			setAttachment(node.skeleton, "shilidipan", bgImg, manager, textures);
+			setAttachment(node.skeleton, "wujiang", charImg, manager, textures);
 
-	loadSkillAssets(characterName, camp, player, skillName, playerName);
-}
-
-/**
- * 加载技能特效资源
- * @param {string} characterName - 武将名称
- * @param {string} camp - 势力
- * @param {Object} player - 玩家对象
- * @param {string} skillName - 技能名称
- * @param {string} playerName - 显示名称
- * @returns {Promise<void>}
- */
-async function loadSkillAssets(characterName, camp, player, skillName, playerName) {
+			// 共享画布绘制时还会乘以 DPR，这里按布局尺寸计算铺满屏幕所需的缩放。
+			const size = node.bounds.size;
+			const scale = Math.max(node._containerRect.width / size.x, node._containerRect.height / size.y);
+			if (!Number.isFinite(scale) || scale <= 0) throw new Error("技能特效尺寸无效");
+			node._fullscreenConfiguredScale = undefined;
+			node.scale = node.scaleX = node.scaleY = scale;
+			labels = createSkillUI(skillName, getName(player, isVice), scale);
+		},
+		ondestroy() {
+			for (const texture of textures) texture.dispose();
+			for (const label of labels) label.remove();
+		},
+		onerror: fallback,
+	};
+	let handle;
 	try {
-		const imgPath = await getCharacterImagePath(characterName);
-		const [charImg, bgImg] = await Promise.all([loadImage(imgPath, player, characterName), loadBgImage(camp)]);
-		renderSkillEffect(charImg, bgImg, camp, skillName, playerName);
-	} catch (err) {
-		console.error("技能特效加载失败:", err);
+		handle = anim.playSpine(sprite);
+	} catch (error) {
+		console.warn("[effect_xianding] 播放失败", error);
 	}
+	return handle ?? fallback();
 }
 
 /**
@@ -69,14 +76,14 @@ async function getCharacterImagePath(name) {
 
 	// 处理国战模式武将名
 	let realName = name;
-	if (lib.characterPack[`mode_${mode}`]?.[name]) {
+	if (lib.characterPack?.[`mode_${mode}`]?.[name]) {
 		if (mode === "guozhan") {
 			realName = name.startsWith("gz_shibing") ? name.slice(3, 11) : name.slice(3);
 		}
 	}
 
 	// 使用皮肤
-	if (lib.config.skin[realName]) {
+	if (lib.config.skin?.[realName]) {
 		return lib.config.skin[realName][1];
 	}
 
@@ -159,93 +166,29 @@ async function getFallbackSrc(src, player, characterName) {
  * @returns {Promise<HTMLImageElement>} 加载完成的背景图片
  */
 function loadBgImage(camp) {
-	return new Promise(resolve => {
+	return new Promise((resolve, reject) => {
 		const img = new Image();
 		img.onload = () => resolve(img);
 		img.onerror = () => {
-			img.onload = () => resolve(img);
+			img.onerror = () => reject(new Error("势力背景加载失败"));
 			img.src = `${decadeUIPath}image/ui/misc/bg_xianding_qun.png`;
 		};
 		img.src = `${decadeUIPath}image/ui/misc/bg_xianding_${camp}.png`;
 	});
 }
 
-/**
- * 渲染技能特效
- * @param {HTMLImageElement} charImg - 武将图片
- * @param {HTMLImageElement} bgImg - 背景图片
- * @param {string} camp - 势力
- * @param {string} skillName - 技能名称
- * @param {string} playerName - 玩家显示名
- * @returns {void}
- */
-function renderSkillEffect(charImg, bgImg, camp, skillName, playerName) {
-	const anim = decadeUI.animation;
-	const sprite = anim.playSpine("effect_xianding");
+// effect_xianding 使用 Spine 3.6。仅替换当前骨骼的附件，不改动共享图集。
+function setAttachment(skeleton, slotName, img, manager, textures) {
+	const attachment = skeleton.findSlot(slotName).getAttachment();
+	const region = new window.tl_spine_36.TextureAtlasRegion();
+	region.texture = manager.textureLoader(img);
+	textures.push(region.texture);
+	region.width = region.originalWidth = img.width;
+	region.height = region.originalHeight = img.height;
+	region.u2 = region.v2 = 1;
+	region.renderObject = region;
 
-	if (!sprite?.skeleton) {
-		console.error("Spine动画加载失败");
-		return;
-	}
-
-	const skeleton = sprite.skeleton;
-
-	// 设置势力背景
-	setAttachment(skeleton, "shilidipan", bgImg, anim, camp);
-
-	// 设置武将图片
-	setGeneralAttachment(skeleton, charImg, anim);
-
-	// 计算缩放
-	const size = skeleton.bounds.size;
-	sprite.scale = Math.max(anim.canvas.width / size.x, anim.canvas.height / size.y);
-
-	// 创建UI元素
-	createSkillUI(skillName, playerName, sprite.scale);
-}
-
-/**
- * 设置Spine附件(带缓存)
- * @param {Object} skeleton - Spine骨骼对象
- * @param {string} slotName - 插槽名称
- * @param {HTMLImageElement} img - 图片元素
- * @param {Object} anim - 动画对象
- * @param {string} cacheKey - 缓存键
- * @returns {void}
- */
-function setAttachment(skeleton, slotName, img, anim, cacheKey) {
-	const slot = skeleton.findSlot(slotName);
-	const attachment = slot.getAttachment();
-
-	if (attachment.camp === cacheKey) return;
-
-	attachment.cached = attachment.cached || {};
-	if (!attachment.cached[cacheKey]) {
-		attachment.cached[cacheKey] = anim.createTextureRegion(img);
-	}
-
-	const region = attachment.cached[cacheKey];
-	attachment.width = region.width;
-	attachment.height = region.height;
-	attachment.setRegion(region);
-	attachment.updateOffset();
-	attachment.camp = cacheKey;
-}
-
-/**
- * 设置武将附件
- * @param {Object} skeleton - Spine骨骼对象
- * @param {HTMLImageElement} img - 武将图片
- * @param {Object} anim - 动画对象
- * @returns {void}
- */
-function setGeneralAttachment(skeleton, img, anim) {
-	const slot = skeleton.findSlot("wujiang");
-	const attachment = slot.getAttachment();
-	const region = anim.createTextureRegion(img);
-
-	const scale = Math.min(CONFIG.SKILL_MAX_W / region.width, CONFIG.SKILL_MAX_H / region.height);
-
+	const scale = slotName === "wujiang" ? Math.min(CONFIG.SKILL_MAX_W / region.width, CONFIG.SKILL_MAX_H / region.height) : 1;
 	attachment.width = region.width * scale;
 	attachment.height = region.height * scale;
 	attachment.setRegion(region);
@@ -257,7 +200,7 @@ function setGeneralAttachment(skeleton, img, anim) {
  * @param {string} skillName - 技能名称
  * @param {string} playerName - 玩家显示名
  * @param {number} spriteScale - 精灵缩放比例
- * @returns {void}
+ * @returns {HTMLElement[]} 技能名和武将名
  */
 function createSkillUI(skillName, playerName, spriteScale) {
 	// 技能名
@@ -284,4 +227,5 @@ function createSkillUI(skillName, playerName, spriteScale) {
 
 	skillEl.removeSelf(CONFIG.EFFECT_DURATION);
 	nameEl.removeSelf(CONFIG.EFFECT_DURATION);
+	return [skillEl, nameEl];
 }

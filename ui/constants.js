@@ -10,6 +10,7 @@ export const STYLE_TO_SKIN = {
 	onlineUI: "online",
 	babysha: "baby",
 	codename: "codename",
+	threedol: "online",
 };
 
 /** 默认样式 */

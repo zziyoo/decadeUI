@@ -1,5 +1,5 @@
 import { dynamicBackgroundConfig } from "../skins/dynamicBackground.js";
-import { AnimationPlayer } from "./AnimationPlayer.js";
+import { SpineRenderer } from "./SpineRenderer.js";
 
 const dynamicBackgroundItems = {
 	off: "关闭",
@@ -79,47 +79,47 @@ function createDynamicBackgroundController() {
 	const ensureAnimation = () => {
 		if (animation) return animation;
 
-		animation = new AnimationPlayer(`${window.decadeUIPath || ""}assets/dynamic/`, document.body, "decadeUI-canvas-background");
-		animation.dprAdaptive = true;
-		animation.ignoreMissingRegions = true;
-		animation.current = [];
-		animation.currentKey = null;
-		syncBackgroundCanvasStyle(animation.canvas);
-		animation.backgroundReferenceSize = getBackgroundViewportSize(animation.canvas);
-		animation.backgroundViewportSize = { ...animation.backgroundReferenceSize };
+		const canvas = document.createElement("canvas");
+		canvas.id = "decadeUI-canvas-background";
+		syncBackgroundCanvasStyle(canvas);
+		document.body.appendChild(canvas);
+
+		// 背景独占底层画布，主体与 beijing 分别选择对应版本的运行时。
+		const renderer = new SpineRenderer(canvas, { dprAdaptive: true });
+		const container = renderer.createContainer({ name: "dynamicBackground" });
+		animation = { canvas, renderer, current: container.spineNodes, currentKey: null };
 
 		const syncBackgroundViewport = force => {
-			const viewport = getBackgroundViewportSize(animation.canvas);
+			const styleChanged = syncBackgroundCanvasStyle(canvas);
+			const viewport = getBackgroundViewportSize(canvas);
 			const previous = animation.backgroundViewportSize;
-			const changed = force || !previous || previous.width !== viewport.width || previous.height !== viewport.height;
-			if (!changed) return false;
+			if (!force && !styleChanged && previous?.width === viewport.width && previous?.height === viewport.height) return;
 			animation.backgroundViewportSize = viewport;
-			animation.resized = false;
+			renderer.resized = false;
+			const mobileScale = getFullscreenViewportScale();
 			for (const node of animation.current) {
-				if (!node?._backgroundResponsiveScale) continue;
-				node.scale = node._backgroundConfigScale * getFullscreenViewportScale();
+				node._containerRect = viewport;
+				if (node.meta.width !== undefined || node.meta.height !== undefined) continue;
+				const scale = node.meta.scale ?? 1;
+				node.scaleX = (Array.isArray(scale) ? scale[0] ?? 1 : scale) * mobileScale;
+				node.scaleY = (Array.isArray(scale) ? scale[1] ?? 1 : scale) * mobileScale;
+				node.scale = Math.max(node.scaleX, node.scaleY);
 			}
-			return true;
 		};
+		container._beforeRender = () => syncBackgroundViewport(false);
 
-		const baseRender = animation.render.bind(animation);
-		animation.render = function (timestamp) {
-			if (syncBackgroundCanvasStyle(this.canvas)) this.resized = false;
-			syncBackgroundViewport(false);
-			return baseRender(timestamp);
-		};
-
-		const baseStopSpineAll = animation.stopSpineAll.bind(animation);
-		animation.stopSpineAll = function () {
+		animation.stop = animation.stopSpineAll = () => {
 			playVersion++;
-			this.current = [];
-			this.currentKey = null;
-			return baseStopSpineAll();
+			animation.currentKey = null;
+			canvas.style.visibility = "hidden";
+			renderer.stop();
+			for (const node of [...animation.current]) {
+				container.removeChild(node);
+				node.destroy();
+			}
 		};
-		animation.stop = animation.stopSpineAll.bind(animation);
 
 		animation.play = async function (configName) {
-			if (syncBackgroundCanvasStyle(this.canvas)) this.resized = false;
 			const config = dynamicBackgroundConfig[configName];
 			if (!config) {
 				this.stopSpineAll();
@@ -132,47 +132,53 @@ function createDynamicBackgroundController() {
 			this.currentKey = configName;
 
 			const { beijing, ...foreground } = config;
-			const sprites = [beijing, foreground].filter(sprite => sprite?.name);
-			const loaded = await Promise.all(
-				sprites.map(sprite => {
-					if (this.hasSpine(sprite.name)) return true;
-					return new Promise(resolve => {
-						this.loadSpine(sprite.name, sprite.skelType || "skel", () => resolve(true), () => resolve(false));
-					});
-				})
-			);
-
-			if (currentPlayVersion !== playVersion) return;
-			this.current = [];
-			for (let index = 0; index < sprites.length; index++) {
-				if (!loaded[index]) continue;
+			const sprites = [beijing, foreground]
+				.filter(sprite => sprite?.name)
+				.map(sprite => ({
+					...sprite,
+					name: `${window.decadeUIPath || ""}assets/dynamic/${sprite.name}`,
+					skelType: sprite.skelType || (sprite.json ? "json" : "skel"),
+					loop: true,
+				}));
+			// 并行加载、按图层顺序挂载。单层加载失败时另一层仍可播放。
+			const loaded = await Promise.allSettled(sprites.map(sprite => renderer.loadSpineAssets(sprite.name, sprite.skelType, sprite.version)));
+			for (const [index, sprite] of sprites.entries()) {
+				if (currentPlayVersion !== playVersion) return;
+				if (loaded[index].status === "rejected") {
+					console.error(`[十周年UI] 动态背景资源加载失败：${sprite.name}`, loaded[index].reason);
+					continue;
+				}
+				if (!loaded[index].value) continue;
+				let node;
 				try {
-					const sprite = sprites[index];
-					const mobileScale = getFullscreenViewportScale();
-					const node = this.loopSpine({ ...sprite, scale: (sprite.scale ?? 1) * mobileScale });
-					node._backgroundBaseScale = (sprite.scale ?? 1) * mobileScale;
-					node._backgroundConfigScale = sprite.scale ?? 1;
-					node._backgroundResponsiveScale = void 0 === sprite.width && void 0 === sprite.height;
-					this.current.push(node);
+					node = await renderer.createSpineNode(sprite.name, sprite);
+					if (!node) continue;
+					if (currentPlayVersion !== playVersion) {
+						node.destroy();
+						return;
+					}
+					node._origMeta = { x: sprite.x ?? [0, 0.5], y: sprite.y ?? [0, 0.5] };
+					node.opacity = sprite.opacity ?? 1;
+					// 保持旧版背景默认播放第一个动作。
+					renderer._setupAnimation(node, { ...sprite, action: sprite.action || node.skeleton.data.animations[0]?.name });
+					container.addChild(node);
 				} catch (error) {
-					console.error(`[十周年UI] 动态背景骨骼解析失败：${sprites[index].name}`, error);
+					node?.destroy();
+					console.error(`[十周年UI] 动态背景骨骼解析失败：${sprite.name}`, error);
 				}
 			}
-			syncBackgroundViewport(true);
+			if (currentPlayVersion !== playVersion) return;
 			if (!this.current.length) {
 				this.currentKey = null;
-				console.error(`[十周年UI] 动态背景加载失败：${configName}`);
+				return console.error(`[十周年UI] 动态背景加载失败：${configName}`);
 			}
+			syncBackgroundViewport(true);
+			canvas.style.visibility = "visible";
+			renderer.start();
 		};
 
-		window.decadeUI?.bodySensor?.addListener?.(() => {
-			syncBackgroundCanvasStyle(animation.canvas);
-			syncBackgroundViewport(true);
-		}, true);
-		const handleViewportResize = () => {
-			syncBackgroundCanvasStyle(animation.canvas);
-			syncBackgroundViewport(true);
-		};
+		const handleViewportResize = () => syncBackgroundViewport(true);
+		window.decadeUI?.bodySensor?.addListener?.(handleViewportResize, true);
 		window.addEventListener("resize", handleViewportResize, { passive: true });
 		window.visualViewport?.addEventListener?.("resize", handleViewportResize, { passive: true });
 		if (window.ResizeObserver) {

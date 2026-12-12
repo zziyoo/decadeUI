@@ -307,7 +307,7 @@
 /* 边框等级样式 */
 #arena.decadeUI[data-border-level="one"] .player > .camp-wrap > .camp-border,
 .player[data-border-level="one"] > .camp-wrap > .camp-border {
-	background-image: url("../../image/styles/decade/border_campOL1.png");
+	background-image: url("../../image/styles/decade/border_camp1.png");
 }
 
 #arena.decadeUI[data-border-level="two"] .player > .camp-wrap > .camp-border,
@@ -1519,7 +1519,7 @@
 	width: 94%;
 	height: 100%;
 	opacity: 0;
-	background: url("../../image/ui/mask/fanmian.png");
+	background: url("../../image/ui/mask/turn_over_mask.png");
 	background-size: cover;
 	pointer-events: none;
 	z-index: 6;

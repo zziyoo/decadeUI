@@ -156,6 +156,7 @@ function setupIdentityDisplay(realIdentity, player) {
 				/** @type {Record<string, string>} */
 				const srcMap = {
 					onlineUI: "image/styles/online/identity2_",
+					threedol: "image/styles/online/identity2_",
 					babysha: "image/styles/baby/identity3_",
 					on: "image/styles/decade/identity_",
 					othersOff: "image/styles/decade/identity_",

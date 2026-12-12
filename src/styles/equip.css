@@ -400,7 +400,7 @@ body[data-style="babysha"] {
 	--player-equips-right: 16%;
 }
 
-body[data-style="onlineUI"] {
+body:is([data-style="onlineUI"], [data-style="threedol"]) {
 	--equip-right: var(--equip-right-ol);
 	--equip-right-layout-left: var(--equip-right-layout-left-ol);
 	--player-equips-left: var(--player-equips-left-ol);

@@ -127,7 +127,13 @@ class LayaSkInstance {
 		const { Event } = window.Laya;
 		this.templet?.off(Event.COMPLETE, this, this._onLoadComplete);
 		this.templet?.off(Event.ERROR, this, this._onLoadError);
+		this._offStopped();
+	}
+
+	_offStopped() {
+		const { Event } = window.Laya;
 		this.armature?.off(Event.STOPPED, this, this._onStopped);
+		this.armature?.off(Event.STOPPED, this, this.end);
 	}
 
 	_onLoadError(error) {
@@ -178,11 +184,13 @@ class LayaSkInstance {
 	play(action = this.options.action, loop = this.loop) {
 		if (!this.armature) return this;
 		this.loop = !!loop;
-		this.onPlay?.(this.armature, this);
 		if (action !== undefined && action !== null && action !== "") {
+			this._offStopped();
 			const resolvedAction = typeof action === "string" && /^\d+$/.test(action) ? Number(action) : action;
+			this.onPlay?.(this.armature, this);
 			this.armature.play(resolvedAction, this.loop);
-			if (!this.loop) this.armature.once(window.Laya.Event.STOPPED, this, this._onStopped);
+			// 指定动作不参与序列轮播。keepOnly 保留结束帧，直到调用者切换或清除。
+			if (!this.loop && !this.keepOnly) this.armature.once(window.Laya.Event.STOPPED, this, this.end);
 			return this;
 		}
 		this.playNext();
@@ -191,6 +199,7 @@ class LayaSkInstance {
 
 	playNext() {
 		if (!this.armature) return this;
+		this._offStopped();
 		this.currentIndex++;
 		const aniNum = this.endIndex ?? this.armature.getAnimNum?.() ?? 0;
 		if (this.currentIndex >= aniNum) {
@@ -199,7 +208,7 @@ class LayaSkInstance {
 		}
 		this.onPlay?.(this.armature, this);
 		this.armature.play(this.currentIndex, false);
-		this.armature.on(window.Laya.Event.STOPPED, this, this._onStopped, [aniNum]);
+		this.armature.once(window.Laya.Event.STOPPED, this, this._onStopped, [aniNum]);
 		return this;
 	}
 
@@ -302,6 +311,7 @@ class LayaSkInstance {
 	}
 
 	end() {
+		if (this.completed) return this;
 		this.completed = true;
 		this.destroy();
 		this.onEnd?.();
@@ -312,6 +322,7 @@ class LayaSkInstance {
 	destroy() {
 		if (this.destroyed) return this;
 		this.destroyed = true;
+		this._resolveReady?.(null);
 		this.stopPositionUpdate();
 		this._offEvents();
 		try {

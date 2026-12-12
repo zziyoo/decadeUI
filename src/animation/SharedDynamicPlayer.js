@@ -65,35 +65,14 @@ function getDocumentZoom() {
 	return 1;
 }
 
-function isGetBoundingClientRectHijacked() {
-	// 皮肤切换扩展等会劫持 HTMLElement.prototype.getBoundingClientRect，
-	// 把返回值提前除以 documentZoom（Chrome >= 128 修复）。
-	// 检测方式与 SpineRenderer._calcReferBounds 一致。
-	return !HTMLElement.prototype.getBoundingClientRect.toString().includes("[native code]");
-}
-
-function getCanvasLocalRect(rect, canvas, compatMode = false) {
-	// canvas CSS 尺寸由 syncUpperCanvasBounds 设为布局像素（viewport / bodyZoom），
-	// 因此 canvasRect.width / canvas.clientWidth = bodyZoom（原生 getBoundingClientRect）。
-	//
-	// 原生情况：getBoundingClientRect 返回视觉像素，除以 bodyZoom 得布局像素，
-	//   再乘 canvasScaleX(dpr) = 物理像素，与 canvas 物理宽度一致。
-	//
-	// 被劫持情况（皮肤切换扩展）：getBoundingClientRect 已除以 documentZoom，
-	//   返回布局像素。此时 canvasRect 也是布局像素，canvasRect.width/canvasWidth = 1。
-	//   不应再除 bodyZoom，直接用布局像素，乘 canvasScaleX(dpr) = 物理像素。
+function getCanvasLocalRect(rect, canvas, zoomScale) {
+	// 原生 DOMRect 是视觉像素。开启兼容时，皮肤切换已除过 documentZoom，
+	// 只需消除画布自身的缩放。容器位置、大小和骨骼必须共用同一坐标系。
 	const canvasRect = canvas.getBoundingClientRect();
 	const canvasWidth = canvas.clientWidth || canvasRect.width || 1;
 	const canvasHeight = canvas.clientHeight || canvasRect.height || 1;
-	let scaleX = canvasRect.width / canvasWidth || 1;
-	let scaleY = canvasRect.height / canvasHeight || 1;
-	if (!isGetBoundingClientRectHijacked()) {
-		// 原生 getBoundingClientRect 返回视觉像素，需除以 bodyZoom 转布局像素
-		const bodyZoom = parseFloat(window.getComputedStyle(document.body).zoom) || 1;
-		scaleX = scaleX / bodyZoom || 1;
-		scaleY = scaleY / bodyZoom || 1;
-	}
-	// 被劫持时 scaleX=1，不除 bodyZoom，保持布局像素
+	const scaleX = canvasRect.width / canvasWidth / zoomScale || 1;
+	const scaleY = canvasRect.height / canvasHeight / zoomScale || 1;
 	return {
 		left: (rect.left - canvasRect.left) / scaleX,
 		top: (rect.top - canvasRect.top) / scaleY,
@@ -128,18 +107,7 @@ class SharedDynamicRenderer {
 	}
 
 	getDynamicZoomScale() {
-		// 坐标基准分析：
-		// - 原生 getBoundingClientRect（兼容关闭+皮肤切换关闭）：
-		//   getCanvasLocalRect 返回视觉像素，canvasScaleX = devicePixelRatio，
-		//   renderX = 视觉像素 × devicePixelRatio = 物理像素 ✓（坐标正确）
-		//   但 renderScale = _baseScale × node.scale × devicePixelRatio，
-		//   canvas 物理宽度 = 视觉像素 × devicePixelRatio = 布局 × documentZoom × devicePixelRatio，
-		//   spine 视觉大小比预期小 documentZoom 倍，需要返回 documentZoom 补偿。
-		// - 被劫持 getBoundingClientRect（兼容打开+皮肤切换打开）：
-		//   getCanvasLocalRect 返回布局像素，canvasScaleX = dpr（含 documentZoom），
-		//   renderX = 布局像素 × dpr = 物理像素 ✓（坐标正确）
-		//   renderScale = _baseScale × node.scale × dpr，与 canvas 物理宽度基准一致，返回 1。
-		return isGetBoundingClientRectHijacked() ? 1 : getDocumentZoom();
+		return isDynamicZoomCompatibilityEnabled() ? 1 : getDocumentZoom();
 	}
 
 	syncDynamicNodeScale(node, zoomScale = this.getDynamicZoomScale()) {
@@ -196,24 +164,17 @@ class SharedDynamicRenderer {
 		const arenaRect = arena.getBoundingClientRect();
 		const arenaWidth = arena.clientWidth || arenaRect.width || 1;
 		const arenaHeight = arena.clientHeight || arenaRect.height || 1;
-		const bodyZoom = parseFloat(window.getComputedStyle(document.body).zoom) || 1;
-		// 原生 getBoundingClientRect：arenaRect 是视觉像素，arenaWidth 是布局像素，
-		//   scaleX = bodyZoom，viewport/scaleX = 布局像素（canvas CSS）。
-		// 被劫持（皮肤切换扩展）：arenaRect 已除以 documentZoom = 布局像素，
-		//   arenaWidth 也是布局像素，scaleX = 1。需手动用 bodyZoom 让 canvas CSS = 布局像素。
-		let scaleX = arenaRect.width / arenaWidth || 1;
-		let scaleY = arenaRect.height / arenaHeight || 1;
-		if (isGetBoundingClientRectHijacked()) {
-			scaleX = bodyZoom;
-			scaleY = bodyZoom;
-		}
+		const scaleX = arenaRect.width / arenaWidth || 1;
+		const scaleY = arenaRect.height / arenaHeight || 1;
+		// 兼容模式只改变 DOMRect 的单位，窗口的宽高仍是视觉像素。
+		const viewportZoom = isDynamicZoomCompatibilityEnabled() ? getDocumentZoom() : 1;
 		const viewportWidth = window.innerWidth || document.documentElement.clientWidth || arenaRect.width;
 		const viewportHeight = window.innerHeight || document.documentElement.clientHeight || arenaRect.height;
 		const nextBounds = {
 			left: -arenaRect.left / scaleX,
 			top: -arenaRect.top / scaleY,
-			width: viewportWidth / scaleX,
-			height: viewportHeight / scaleY,
+			width: viewportWidth / scaleX / viewportZoom,
+			height: viewportHeight / scaleY / viewportZoom,
 		};
 		const boundsKey = `${nextBounds.left}|${nextBounds.top}|${nextBounds.width}|${nextBounds.height}`;
 		if (canvas._decadeFullscreenBoundsKey === boundsKey) return;
@@ -281,6 +242,9 @@ class SharedDynamicRenderer {
 		avatarLayer.addChild(avatar2);
 		state = {
 			legacyId: legacyDynamicId++,
+			ownsWrap: player.$dynamicWrap.parentNode !== player,
+			counted: false,
+			wasConnected: player.isConnected,
 			player,
 			renderer,
 			root,
@@ -317,9 +281,9 @@ class SharedDynamicRenderer {
 			canvas: state.renderer.canvas,
 			primary: null,
 			deputy: null,
-			play: sprite => this.play(state.player, sprite, false),
+			play: sprite => this.activeStates.has(state) ? this.play(state.player, sprite, false) : null,
 			stop: handle => this.stopHandle(state, handle),
-			stopAll: () => this.stopAll(state),
+			stopAll: () => this.destroyPlayerState(state),
 			update: () => this.updatePlayerLayout(state, true),
 			destroy: () => this.destroyPlayerState(state),
 		};
@@ -346,12 +310,12 @@ class SharedDynamicRenderer {
 			console.error("playDynamic: 参数1不能为空");
 			return null;
 		}
-		const state = this.getPlayerState(player);
 		let data = cloneSprite(sprite);
 		if (!data.name) {
 			console.error("playDynamic: 缺少 spine name");
 			return null;
 		}
+		const state = this.getPlayerState(player);
 		if (player.doubleAvatar) data = applyDoubleAvatarOffset(data, !!isDeputy);
 		data.id = data.id ?? builtId++;
 		if (!data.player || "object" != typeof data.player) {
@@ -361,12 +325,11 @@ class SharedDynamicRenderer {
 		}
 		data.loop = data.loop ?? true;
 		const slot = isDeputy ? "deputy" : "primary";
-		this.stopSlot(state, slot);
+		const previous = state.records[slot];
+		if (previous) this.stopRecord(state, previous, true);
 		if (player.$dynamicWrap.parentNode !== player) player.appendChild(player.$dynamicWrap);
 		player.$dynamicWrap.style.removeProperty("background-image");
 		state.outcropMask = window.decadeUI?.config?.dynamicSkinOutcrop || false;
-		this.updatePlayerLayout(state, true);
-		this.updateHiddenSlots(state);
 		const record = {
 			slot,
 			handle: data,
@@ -377,7 +340,7 @@ class SharedDynamicRenderer {
 		data._decadeDynamicRecord = record;
 		state.records[slot] = record;
 		state.api[slot] = data;
-		this.updateHiddenSlots(state);
+		this.updatePlayerLayout(state, true);
 		if (data.beijing) this.createBeijingNode(state, record, data.beijing);
 		this.createSpineNode(state, record, data);
 		return data;
@@ -387,12 +350,7 @@ class SharedDynamicRenderer {
 		if (target instanceof Element) return this.playDynamicTo(target, sprite, { ...options, isDeputy });
 		const renderer = this.ensureUpperRenderer();
 		const container = renderer.createContainer({ name: "dynamic", zIndex: options.zIndex ?? dynamicCanvasLayers.player.containers.player });
-		// 全屏特效层默认 rect 基准与 getCanvasLocalRect 一致：
-		// - 原生 getBoundingClientRect：localRect 返回视觉像素，canvas.clientWidth 需乘 bodyZoom。
-		// - 被劫持（皮肤切换扩展）：localRect 返回布局像素，canvas.clientWidth 已是布局像素，不乘。
-		// 调用方显式传入的 options.rect 视为与当前模式匹配的像素，不做转换。
-		const hijacked = isGetBoundingClientRectHijacked();
-		const zoom = hijacked ? 1 : getDocumentZoom();
+		const zoom = this.getDynamicZoomScale();
 		const rect = options.rect || { left: 0, top: 0, width: (renderer.canvas.clientWidth || window.innerWidth) * zoom, height: (renderer.canvas.clientHeight || window.innerHeight) * zoom };
 		container.setPosition(rect.left, rect.top);
 		container.setContentSize(rect.width, rect.height);
@@ -419,15 +377,13 @@ class SharedDynamicRenderer {
 		if (!(target instanceof Element)) return null;
 		const isDeputy = !!options.isDeputy;
 		const handle = this.play(target, sprite, isDeputy);
+		if (!handle) return null;
+		const { api } = this.playerStates.get(target);
 		return {
 			handle,
-			stop: () => {
-				const state = this.playerStates.get(target);
-				state?.api?.stop?.(handle);
-			},
+			stop: () => api.stop(handle),
 			destroy: () => {
-				const state = this.playerStates.get(target);
-				state?.api?.destroy?.();
+				if (handle._decadeDynamicRecord) api.destroy();
 			},
 		};
 	}
@@ -435,7 +391,7 @@ class SharedDynamicRenderer {
 	async createFloatingSpineNode(renderer, container, record, sprite) {
 		const filename = this.resolveDynamicPath(sprite.name);
 		const skelType = (sprite.skelType || (sprite.json ? "json" : "skel")).toLowerCase();
-		const loaded = await renderer.loadSpineAssets(filename, skelType);
+		const loaded = await renderer.loadSpineAssets(filename, skelType, sprite.version);
 		if (!loaded || record.cancelled) return;
 		const node = await renderer.createSpineNode(filename, { ...sprite, name: filename, skelType });
 		if (!node || record.cancelled) {
@@ -455,9 +411,8 @@ class SharedDynamicRenderer {
 		const renderer = state.renderer;
 		const filename = this.resolveDynamicPath(sprite.name);
 		const skelType = (sprite.skelType || (sprite.json ? "json" : "skel")).toLowerCase();
-		const loaded = await renderer.loadSpineAssets(filename, skelType);
+		const loaded = await renderer.loadSpineAssets(filename, skelType, sprite.version);
 		if (!loaded || record.cancelled) return;
-		console.log("[十周年UI调试-createSpineNode] 创建spine节点, filename=", filename, "state.rect=", JSON.stringify(state.rect), "dynamicZoomScale=", state.dynamicZoomScale);
 		const meta = {
 			name: filename,
 			action: sprite.action,
@@ -489,7 +444,7 @@ class SharedDynamicRenderer {
 		}
 		node.flipX = !!meta.flipX || !!meta.mirror;
 		node.flipY = !!meta.flipY;
-		node.opacity = meta.opacity ?? 1;
+		node.opacity = meta.opacity ?? meta.alpha ?? 1;
 		node.visible = record.hidden !== true;
 		node._origMeta = {
 			x: meta.x ?? [0, 0.5],
@@ -516,7 +471,7 @@ class SharedDynamicRenderer {
 		if (!data.name) return;
 		const filename = this.resolveDynamicPath(data.name);
 		const skelType = (data.skelType || (data.json ? "json" : "skel")).toLowerCase();
-		const loaded = await renderer.loadSpineAssets(filename, skelType);
+		const loaded = await renderer.loadSpineAssets(filename, skelType, data.version);
 		if (!loaded || record.cancelled) return;
 		const meta = {
 			name: filename,
@@ -549,7 +504,7 @@ class SharedDynamicRenderer {
 		}
 		node.flipX = !!meta.flipX || !!meta.mirror;
 		node.flipY = !!meta.flipY;
-		node.opacity = meta.opacity ?? 1;
+		node.opacity = meta.opacity ?? meta.alpha ?? 1;
 		node.visible = record.hidden !== true;
 		node._origMeta = {
 			x: meta.x ?? [0, 0.5],
@@ -634,10 +589,12 @@ class SharedDynamicRenderer {
 
 	stopHandle(state, handle) {
 		const record = handle?._decadeDynamicRecord;
-		if (record) this.stopRecord(state, record);
+		if (!record || state.records[record.slot] !== record) return;
+		this.stopRecord(state, record);
+		if (!state.records.primary && !state.records.deputy) this.destroyPlayerState(state);
 	}
 
-	stopRecord(state, record) {
+	stopRecord(state, record, replacing = false) {
 		record.cancelled = true;
 		for (const node of record.nodes) {
 			const container = node.container;
@@ -648,16 +605,18 @@ class SharedDynamicRenderer {
 		if (state.records[record.slot] === record) state.records[record.slot] = null;
 		if (state.api[record.slot] === record.handle) state.api[record.slot] = null;
 		record.handle._decadeDynamicRecord = null;
-	}
-
-	stopAll(state) {
-		this.stopSlot(state, "primary");
-		this.stopSlot(state, "deputy");
-		this.clearBackground(state);
+		if (!replacing && state.player.dynamic === state.api) {
+			const { slot } = record;
+			state.player.classList.remove(slot === "primary" ? "d-skin" : "d-skin2", `decade-dynamic-${slot}-hidden`);
+			state.player.$dynamicWrap?.querySelector(`:scope > .${slot}-bg`)?.style.removeProperty("background-image");
+		}
 	}
 
 	destroyPlayerState(state) {
-		this.stopAll(state);
+		if (!this.activeStates.delete(state)) return;
+		this.stopSlot(state, "primary");
+		this.stopSlot(state, "deputy");
+		this.clearBackground(state);
 		state.renderer.destroyContainer(state.avatar1);
 		state.renderer.destroyContainer(state.avatar2);
 		state.renderer.destroyContainer(state.avatarLayer);
@@ -665,9 +624,17 @@ class SharedDynamicRenderer {
 		state.renderer.destroyContainer(state.background2);
 		state.renderer.destroyContainer(state.backgroundLayer);
 		state.renderer.destroyContainer(state.root);
-		this.activeStates.delete(state);
 		this.legacyStates.delete(state.legacyId);
-		this.playerStates.delete(state.player);
+		const { player } = state;
+		this.playerStates.delete(player);
+		player.classList.remove("decade-dynamic-primary-hidden", "decade-dynamic-deputy-hidden");
+		if (state.ownsWrap || player.dynamic === state.api) player.$dynamicWrap?.remove();
+		if (player.dynamic === state.api) player.dynamic = null;
+		if (state.counted && window.decadeUI) decadeUI.CUR_DYNAMIC = Math.max(0, decadeUI.CUR_DYNAMIC - 1);
+		if (!this.activeStates.size && this.layoutFrame != null) {
+			globalThis.cancelAnimationFrame?.(this.layoutFrame);
+			this.layoutFrame = null;
+		}
 	}
 
 	getLegacyRecord(state, skinId, isPrimary) {
@@ -797,6 +764,7 @@ class SharedDynamicRenderer {
 	}
 
 	updatePlayerLayout(state, force) {
+		if (!this.activeStates.has(state)) return;
 		const { player, root, backgroundLayer, background1, background2, avatarLayer, avatar1, avatar2 } = state;
 		this.updateHiddenSlots(state);
 		this.updateDomOpacity(state);
@@ -805,39 +773,20 @@ class SharedDynamicRenderer {
 			root.setVisible(false);
 			return;
 		}
+		state.wasConnected = true;
 		let rect = anchor.getBoundingClientRect();
 		if (!rect.width && !rect.height) rect = player.getBoundingClientRect();
 		const visible = !!(rect.width && rect.height && player.offsetParent !== null);
 		root.setVisible(visible);
 		if (!visible) return;
-		const compatMode = isDynamicZoomCompatibilityEnabled();
-		const localRect = getCanvasLocalRect(rect, state.renderer.canvas, compatMode);
-		if (!state._layoutDebugLogged) {
-			state._layoutDebugLogged = true;
-			const canvas = state.renderer.canvas;
-			const canvasRect = canvas.getBoundingClientRect();
-			const bodyZoom = parseFloat(window.getComputedStyle(document.body).zoom) || 1;
-			const gameZoom = game?.documentZoom;
-			const winZoom = window.documentZoom;
-			console.log("[十周年UI调试-Layout]", {
-				player: player?.name,
-				compatMode,
-				gameZoom, winZoom, bodyZoom,
-				anchorRect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-				localRect,
-				canvasCss: { w: canvas.clientWidth, h: canvas.clientHeight },
-				canvasRect: { left: canvasRect.left, top: canvasRect.top, w: canvasRect.width, h: canvasRect.height },
-				canvasBacking: { w: canvas.width, h: canvas.height },
-				canvasScaleX: canvas.width / (canvasRect.width || 1),
-			});
-		}
+		const dynamicZoomScale = this.getDynamicZoomScale();
+		const localRect = getCanvasLocalRect(rect, state.renderer.canvas, dynamicZoomScale);
 		const outcrop = getDynamicOutcropConfig(state.outcropMask);
 		const extraTop = outcrop ? Math.round(localRect.height * outcrop.extraTopRatio) : 0;
 		const width = localRect.width;
 		const height = localRect.height + extraTop;
 		const left = localRect.left;
 		const top = localRect.top - extraTop;
-		const dynamicZoomScale = this.getDynamicZoomScale();
 		if (force || state.rect.width !== width || state.rect.height !== height || state.rect.left !== left || state.rect.top !== top || state.visibleRect.extraTop !== extraTop || state.dynamicZoomScale !== dynamicZoomScale) {
 			state.rect = { left, top, width, height };
 			state.visibleRect = { width, height: localRect.height, extraTop };
@@ -936,16 +885,18 @@ class SharedDynamicRenderer {
 
 	isSlotHidden(state, slot) {
 		const player = state.player;
-		if (!player || player === game.me || player._trueMe === game.me) return false;
+		if (!player || player === game.me || (game.me && player._trueMe === game.me)) return false;
 		const classList = player.classList;
 		return slot === "deputy" ? classList.contains("unseen2") && !classList.contains("unseen2_show") : classList.contains("unseen") && !classList.contains("unseen_show");
 	}
 
 	updateHiddenSlots(state) {
-		const primaryHidden = this.isSlotHidden(state, "primary");
-		const deputyHidden = this.isSlotHidden(state, "deputy");
+		const primaryHidden = !!state.records.primary && this.isSlotHidden(state, "primary");
+		const deputyHidden = !!state.records.deputy && this.isSlotHidden(state, "deputy");
 		state.player?.classList?.toggle("decade-dynamic-primary-hidden", primaryHidden);
 		state.player?.classList?.toggle("decade-dynamic-deputy-hidden", deputyHidden);
+		state.background1.setVisible(!primaryHidden);
+		state.background2.setVisible(!deputyHidden);
 		state.avatar1.setVisible(!primaryHidden);
 		state.avatar2.setVisible(!deputyHidden);
 		for (const slot of ["primary", "deputy"]) {
@@ -960,18 +911,23 @@ class SharedDynamicRenderer {
 	}
 
 	startLayoutLoop() {
-		if (this.layoutFrame) return;
+		if (this.layoutFrame != null) return;
 		const tick = () => {
 			this.layoutFrame = null;
 			if (!this.activeStates.size) return;
 			this.syncUpperCanvasBounds();
-			for (const state of this.activeStates) this.updatePlayerLayout(state);
-			this.layoutFrame = requestAnimationFrame(tick);
+			for (const state of this.activeStates) {
+				// 预览和新角色可能先播放再挂载，只有曾经挂载的目标才会被回收。
+				if (state.wasConnected && !state.player.isConnected) this.destroyPlayerState(state);
+				else this.updatePlayerLayout(state);
+			}
+			if (this.activeStates.size) this.layoutFrame = requestAnimationFrame(tick);
 		};
 		this.layoutFrame = requestAnimationFrame(tick);
 	}
 
 	refreshZoomCompatibility() {
+		this.syncUpperCanvasBounds();
 		for (const state of this.activeStates) this.updatePlayerLayout(state, true);
 		this.upperRenderer?.start?.();
 	}

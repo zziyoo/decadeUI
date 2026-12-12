@@ -154,9 +154,9 @@ class SharedAnimationPlayer {
 
 	loadSpine(name, fileType = "skel", done, fail) {
 		this.renderer.loadSpineAssets(this.resolvePath(name), fileType).then(success => {
-			if (success) this.cacheSpineMeta(name, fileType).finally(() => done?.());
-			else fail?.();
-		});
+			if (success) return this.cacheSpineMeta(name, fileType).then(done);
+			fail?.();
+		}, error => fail?.(error));
 	}
 
 	prepSpine() {}
@@ -166,13 +166,20 @@ class SharedAnimationPlayer {
 		const data = cloneSprite(sprite);
 		if (!data?.name) return null;
 		const parent = position.parent instanceof HTMLElement ? position.parent : null;
-		const containerKind = getDomAnimationKind(parent, position.containerKind);
-		if (data.loop && parent && containerKind === "player") this.stopDomLoopSpine(parent);
+		const targetIndicator = !!position.targetIndicator && !!parent;
+		if (targetIndicator) this.stopTargetIndicator(parent);
+		while (this.records.has(handleId)) handleId++;
 		const id = data.id ?? handleId++;
+		if (this.records.has(id)) this.stopSpine(id);
 		const handle = this.createHandle(id);
-		const record = { id, handle, nodes: [], container: null, cancelled: false, loop: !!data.loop, parentDom: parent };
+		const record = { id, handle, nodes: [], container: null, cancelled: false, targetIndicator, parentDom: parent, ondestroy: data.ondestroy };
 		this.records.set(id, record);
-		this.createNode(record, data, position);
+		this.createNode(record, data, position).catch(error => {
+			if (record.cancelled) return;
+			this.destroyRecord(record);
+			if (data.onerror) data.onerror(error);
+			else console.warn("[SharedAnimationPlayer] 播放失败", data.name, error);
+		});
 		return handle;
 	}
 
@@ -185,7 +192,7 @@ class SharedAnimationPlayer {
 	stopSpine(handle) {
 		const id = handle?.id ?? handle;
 		const record = this.records.get(id);
-		if (!record) return null;
+		if (!record || handle?.completed) return null;
 		this.destroyRecord(record);
 		return handle;
 	}
@@ -229,19 +236,23 @@ class SharedAnimationPlayer {
 		const filename = this.resolvePath(name);
 		if (this.boundsCache.has(filename) && this.actionsCache.has(filename)) return;
 		const skelType = (fileType || "skel").toLowerCase();
+		let node;
 		try {
-			const node = await this.renderer.createSpineNode(filename, { skelType });
+			node = await this.renderer.createSpineNode(filename, { skelType });
 			if (!node) return;
 			if (node.bounds) this.boundsCache.set(filename, node.bounds);
 			this.actionsCache.set(filename, this.renderer.getSpineActions(node));
-			if (node._assetFilename && this.renderer._assetRefCount?.[node._assetFilename]) {
-				this.renderer._assetRefCount[node._assetFilename]--;
-				if (this.renderer._assetRefCount[node._assetFilename] <= 0) delete this.renderer._assetRefCount[node._assetFilename];
-			}
-			node._assetFilename = null;
-			node.destroy();
 		} catch (error) {
 			console.warn("[SharedAnimationPlayer] cacheSpineMeta failed:", filename, error);
+		} finally {
+			// 元数据探测不持有引用，也不应销毁刚预载的资源。
+			if (node) {
+				const key = node._assetFilename;
+				const refs = this.renderer._assetRefCount;
+				if (refs?.[key] && --refs[key] <= 0) delete refs[key];
+				node._assetFilename = null;
+				node.destroy();
+			}
 		}
 	}
 
@@ -298,8 +309,12 @@ class SharedAnimationPlayer {
 		this.syncCanvasStyle();
 		const filename = this.resolvePath(sprite.name);
 		const skelType = (sprite.skelType || (sprite.json ? "json" : "skel")).toLowerCase();
-		const loaded = await this.renderer.loadSpineAssets(filename, skelType);
-		if (!loaded || record.cancelled) return;
+		// 先准备附加素材，再获取骨骼，避免等待贴图时上一段动画释放同名骨骼。
+		const prepared = sprite.prepare ? await sprite.prepare() : undefined;
+		if (record.cancelled) return;
+		const loaded = this.hasSpine(sprite.name) || await this.renderer.loadSpineAssets(filename, skelType, sprite.version);
+		if (record.cancelled) return;
+		if (!loaded) throw new Error("骨骼加载失败: " + filename);
 		const meta = {
 			name: filename,
 			action: sprite.action,
@@ -351,16 +366,27 @@ class SharedAnimationPlayer {
 		const oncomplete = position.oncomplete ?? sprite.oncomplete;
 		if (autoDestroy || oncomplete) {
 			meta.oncomplete = () => {
-				oncomplete?.();
-				if (autoDestroy && this.records.get(record.id) === record) this.destroyRecord(record);
+				try {
+					oncomplete?.();
+				} finally {
+					if (autoDestroy) this.destroyRecord(record);
+				}
 			};
 		}
 		const node = await this.renderer.createSpineNode(filename, meta);
-		if (!node || record.cancelled) {
-			node?.destroy?.();
+		if (record.cancelled) {
+			node?.destroy();
 			return;
 		}
-		if (!(position.parent instanceof HTMLElement)) node._fullscreenConfiguredScale = position.scale ?? sprite.scale ?? 1;
+		if (!node) throw new Error("骨骼节点创建失败: " + filename);
+		// 动作初始化、贴图替换等步骤也可能抛错，先登记节点以便统一释放。
+		record.nodes.push(node);
+		const parent = record.parentDom;
+		if (parent && (!parent.isConnected || (record.targetIndicator && !parent.classList.contains("selectable")))) {
+			this.destroyRecord(record);
+			return;
+		}
+		if (!parent) node._fullscreenConfiguredScale = position.scale ?? sprite.scale ?? 1;
 		// DOM 本身会随 game.documentZoom 放大；共享全屏 canvas 则通过反向
 		// transform 保持视觉尺寸不变。仅使用 scale 定位到 DOM 的特效需要在
 		// 渲染阶段补回 documentZoom，显式 width/height 仍按 DOM 尺寸计算。
@@ -373,7 +399,6 @@ class SharedAnimationPlayer {
 		node.opacity = sprite.opacity ?? 1;
 		this.renderer._setupAnimation(node, meta);
 		if (autoDestroy) this.scheduleAutoDestroy(record, node, meta);
-		const parent = position.parent instanceof HTMLElement ? position.parent : null;
 		const containerKind = getDomAnimationKind(parent, position.containerKind);
 		if (containerKind && parent) {
 			const container = this.getDomContainer(parent, containerKind);
@@ -426,7 +451,8 @@ class SharedAnimationPlayer {
 			pushDebugHistory("create-after", payload);
 			console.warn("[DCD-ANIM create-after]", safeDebugString(payload));
 		}
-		record.nodes.push(node);
+		sprite.onready?.(node, prepared);
+		if (record.cancelled) return;
 		this.renderer.start();
 		this.startLayoutLoop();
 	}
@@ -549,7 +575,7 @@ class SharedAnimationPlayer {
 			return;
 		}
 		if (kind === "player" && !dom.classList.contains("selectable")) {
-			this.stopDomLoopSpine(dom);
+			this.stopTargetIndicator(dom);
 			if (this.domContainers.get(dom) !== entry) return;
 		}
 		this.syncCanvasStyle();
@@ -634,8 +660,11 @@ class SharedAnimationPlayer {
 	}
 
 	destroyRecord(record) {
+		if (record.cancelled) return;
 		const recordContainer = record.container;
+		const wasAttached = record.nodes.some(node => node.container);
 		record.cancelled = true;
+		if (record.parentDom?.ChupaizhishiXid === record.handle) delete record.parentDom.ChupaizhishiXid;
 		record.handle.completed = true;
 		if (record.autoDestroyTimer) {
 			clearTimeout(record.autoDestroyTimer);
@@ -658,25 +687,26 @@ class SharedAnimationPlayer {
 				record.container = null;
 			}
 		}
+		try {
+			record.ondestroy?.();
+		} catch (error) {
+			console.warn("[SharedAnimationPlayer] 特效清理失败", error);
+		}
+		if (!wasAttached) return;
 		// renderer 可能因手机端 WebGL/页面状态已暂停；确保至少再渲染一帧，
 		// 将刚刚移除的循环动画旧画面从共享 canvas 清掉。
 		this.renderer.start();
 	}
 
 	stopDomSpineAll(dom) {
-		if (dom) dom._decadeLoopSpineToken = (dom._decadeLoopSpineToken || 0) + 1;
 		for (const record of [...this.records.values()]) {
-			if (record.container?.fatherDOM === dom) this.destroyRecord(record);
+			if (record.parentDom === dom) this.destroyRecord(record);
 		}
 	}
 
-	stopDomLoopSpine(dom) {
-		if (dom) dom._decadeLoopSpineToken = (dom._decadeLoopSpineToken || 0) + 1;
+	stopTargetIndicator(dom) {
 		for (const record of [...this.records.values()]) {
-			if (record.loop && (record.parentDom === dom || record.container?.fatherDOM === dom)) {
-				if (dom.ChupaizhishiXid === record.handle) delete dom.ChupaizhishiXid;
-				this.destroyRecord(record);
-			}
+			if (record.targetIndicator && record.parentDom === dom) this.destroyRecord(record);
 		}
 	}
 
