@@ -764,3 +764,44 @@ export function playerAddVirtualJudge(VCard, cards) {
 		cards
 	);
 }
+
+
+export function playerAddVirtualEquip(VCard, cards) {
+	if (game.online) return;
+
+	const player = this;
+	const card = VCard;
+	const isViewAsCard = cards && cards.length && (cards.length !== 1 || cards[0].name !== VCard.name || !card.isCard);
+
+	let cardx;
+	if (get.itemtype(card) === "card" && card.isViewAsCard) {
+		cardx = card;
+	} else if (isViewAsCard) {
+		cardx = game.createCard(card.name, cards.length === 1 ? get.suit(cards[0]) : "none", cards.length === 1 ? get.number(cards[0]) : 0);
+	} else if (cards && cards.length) {
+		cardx = cards[0];
+	} else {
+		cardx = card;
+	}
+
+	game.broadcastAll((player, cardx, isViewAsCard, VCard, cards) => {
+		cardx.fix();
+
+		if (cardx.isViewAsCard) {
+			cardx.style.transform = "";
+			cardx.classList.remove("drawinghidden");
+			delete cardx._transform;
+		}
+
+		if (isViewAsCard && !cardx.isViewAsCard) {
+			cardx.isViewAsCard = true;
+			cardx.destroyLog = false;
+			if (cards) {
+				for (let i of cards) {
+					i.goto(ui.special);
+					i.destiny = player.node.equips;
+				}
+			}
+		}
+	}, player, cardx, isViewAsCard, VCard, cards);
+}
