@@ -5,7 +5,8 @@ import test from "node:test";
 import { runInThisContext } from "node:vm";
 
 // 只模拟游戏环境、DOM 和 GPU，使用项目自带的 3.6 运行时及技能骨骼。
-const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const file = path => new URL("../" + path, import.meta.url);
+const read = path => readFileSync(file(path), "utf8");
 const flush = () => new Promise(resolve => setImmediate(resolve));
 registerHooks({
 	resolve(name, context, next) {
@@ -72,6 +73,7 @@ const manager = {
 	assets: {},
 	get(path) { return this.assets[path]; },
 	loadText(path, done) { done(path, this.assets[path] = read(path)); },
+	loadBinary(path, done) { done(path, this.assets[path] = new Uint8Array(readFileSync(file(path)))); },
 	loadTexture(path, done) { done(path, this.assets[path] = new spine.FakeTexture({ width: 1024, height: 2048 })); },
 	textureLoader(image) { return { image, dispose: () => disposed.push(image.url) }; },
 };
@@ -215,5 +217,101 @@ test("公共有限循环播放正好 N 遍，最后释放句柄、节点、纹�
 			assert.equal(ap.hasSpine(name), false);
 			assert.equal(completions, callback ? count : 0);
 		}
+	}
+});
+
+test("回血、虚拟伤害与新版伤害数字的 y:20 是距实际玩家底部 20 像素", async t => {
+	lib.config.extension_十周年UI_newDecadeStyle = "on";
+	t.after(() => { delete lib.config.extension_十周年UI_newDecadeStyle; });
+	const player = new HTMLElement("player");
+	let rect = { left: 117, top: 231, width: 140, height: 182 };
+	player.getBoundingClientRect = () => rect;
+	const samples = [
+		["playRecoverNumber", "2"],
+		["playVirtualDamageNumber", "play2"],
+		["playDamageNumber", "2"],
+	];
+	for (const [method, action] of samples) {
+		await t.test(method, async () => {
+			try {
+				ap[method](player, 2);
+				await flush();
+				const [record] = ap.records.values();
+				const [node] = record.nodes;
+				assert.equal(node.state.getCurrent(0).animation.name, action);
+				function assertPosition(dpr, frame) {
+					ap.updateDomContainer(ap.domContainers.get(player));
+					renderer._frameId = frame;
+					renderer._frameCanvasScaleX = renderer._frameCanvasScaleY = dpr;
+					renderer._updateNodeRenderParams(node, 1280 * dpr, 720 * dpr, 0);
+					assert.equal(node.renderX, (rect.left + rect.width / 2) * dpr);
+					assert.equal(node.renderY, (720 - rect.top - rect.height) * dpr + 20);
+				}
+				assertPosition(1, 1);
+				rect = { left: 235, top: 112, width: 180, height: 215 };
+				assertPosition(2, 2);
+			} finally {
+				ap.stopSpineAll();
+			}
+		});
+	}
+});
+
+test("普通特效的位置数组按实际 DOM 锚点而非动皮设计尺寸计算", async () => {
+	const player = new HTMLElement("player");
+	const rect = { left: 230, top: 310, width: 100, height: 160 };
+	player.getBoundingClientRect = () => rect;
+	const handle = decadeUI.loopSpine(name, { parent: player, x: [10, 0.25], y: [-5, 0.75] });
+	try {
+		await flush();
+		const [node] = ap.records.get(handle.id).nodes;
+		renderer._frameId = 20;
+		renderer._frameCanvasScaleX = renderer._frameCanvasScaleY = 2;
+		renderer._updateNodeRenderParams(node, 2560, 1440, 0);
+		assert.equal(node.renderX, (rect.left + rect.width * 0.25) * 2 + 10);
+		assert.equal(node.renderY, (720 - rect.top - rect.height + rect.height * 0.75) * 2 - 5);
+	} finally {
+		decadeUI.stopSpine(handle);
+	}
+});
+
+test("真实 TYBLJ 默认播放第一个动作，显式燃烧动作与技能配置仍生效", async t => {
+	const player = new HTMLElement("player");
+	const cases = [
+		["默认", () => decadeUI.playSpine("TYBLJ"), "TYBLJ_dang"],
+		["显式", () => decadeUI.playSpine({ name: "TYBLJ", action: "TYBLJ_huo" }), "TYBLJ_huo"],
+		...["rw_tengjia1", "rw_tengjia2", "rw_tengjia3"].map((skill, index) => [
+			skill, () => lib.animate.skill[skill].call(player), index === 1 ? "TYBLJ_huo" : "TYBLJ_dang",
+		]),
+	];
+	for (const [label, play, action] of cases) {
+		await t.test(label, async () => {
+			try {
+				play();
+				await flush();
+				const [record] = ap.records.values();
+				const [node] = record.nodes;
+				const entry = node.state.getCurrent(0);
+				assert.equal(entry.animation.name, action);
+				assert.equal(ap.getNodeDuration(node, node.meta), entry.animation.duration * 1000);
+			} finally {
+				ap.stopSpineAll();
+			}
+		});
+	}
+});
+
+test("普通全屏特效的数字坐标是物理像素，未设置的轴保持居中", async () => {
+	const handle = decadeUI.loopSpine(name, { x: 20 });
+	try {
+		await flush();
+		const [node] = ap.records.get(handle.id).nodes;
+		renderer._frameId = 30;
+		renderer._frameCanvasScaleX = renderer._frameCanvasScaleY = 2;
+		renderer._updateNodeRenderParams(node, 2560, 1440, 0);
+		assert.equal(node.renderX, 20);
+		assert.equal(node.renderY, 720);
+	} finally {
+		decadeUI.stopSpine(handle);
 	}
 });

@@ -1662,9 +1662,7 @@ class SpineRenderer {
         state.setAnimation(0, action, meta.loop ?? true);
       }
     } else {
-      const animations = skeleton.data.animations;
-      const animNames = animations.map(a => a.name);
-      const defaultAnim = animNames[animNames.length > 1 ? 1 : 0];
+      const defaultAnim = skeleton.data.animations[0]?.name;
       state.setAnimation(0, defaultAnim, meta.loop ?? true);
     }
 
@@ -1838,8 +1836,24 @@ class SpineRenderer {
 
     // ========== CSS像素坐标计算（Y轴向下） ==========
     let cssX, cssY;
+    const refNode = node.referNode instanceof HTMLElement ? node.referNode : null;
+    if (refNode && (node.referFollow || !node.referBounds)) {
+      node.referBounds = this._calcReferBounds(refNode);
+    }
+    const refBounds = refNode ? node.referBounds : null;
 
-    if (node._origMeta && node._containerRect) {
+    if (node._effectCoordinates) {
+      // 普通特效沿用 APNode：数字是画布像素，数组是像素偏移 + 参考尺寸比例。
+      // 玩家/卡牌容器可以外扩，但位置仍以原 DOM 锚点为准。
+      const anchor = node.container?._effectBounds;
+      const rect = anchor ?? refBounds ?? node._containerRect;
+      const width = rect?.width ?? canvasWidth / canvasScaleX;
+      const height = rect?.height ?? canvasHeight / canvasScaleY;
+      const calc = (value, size, scale) => Array.isArray(value) ? value[0] / scale + value[1] * size : value / scale;
+      const { x, y } = node._origMeta ?? node.meta;
+      cssX = (anchor?.x ?? 0) + calc(x ?? [0, 0.5], width, canvasScaleX);
+      cssY = (anchor?.y ?? 0) + height - calc(y ?? [0, 0.5], height, canvasScaleY);
+    } else if (node._origMeta && node._containerRect) {
       const origMeta = node._origMeta;
       const cr = node._containerRect;
       const DESIGN_WIDTH = 130;
@@ -1868,20 +1882,8 @@ class SpineRenderer {
         return Array.isArray(value) ? value[0] + value[1] * refer : value;
       };
 
-      let refWidth = canvasWidth / canvasScaleX;
-      let refHeight = canvasHeight / canvasScaleY;
-
-      const refNode = node.referNode instanceof HTMLElement ? node.referNode : null;
-      if (refNode) {
-        if (!node.referFollow && node.referBounds) {
-          // 使用缓存的 bounds
-        } else {
-          node.referBounds = this._calcReferBounds(refNode);
-        }
-        // referBounds 已经是 WebGL 坐标，转回 CSS
-        refHeight = node.referBounds.height;
-        refWidth = node.referBounds.width;
-      }
+      const refWidth = refBounds?.width ?? canvasWidth / canvasScaleX;
+      const refHeight = refBounds?.height ?? canvasHeight / canvasScaleY;
 
       cssX = calc(node.x, refWidth);
       cssY = calc(node.y, refHeight);
@@ -1915,17 +1917,10 @@ class SpineRenderer {
     const contScaleY = accumScaleY;
 
     // ========== 参考节点偏移（CSS像素） ==========
-    const refNode = node.referNode instanceof HTMLElement ? node.referNode : null;
-    if (refNode && node.referBounds) {
-      if (node.referFollow || !node.referBounds) {
-        node.referBounds = this._calcReferBounds(refNode);
-      }
-      if (node.referBounds) {
-        // referBounds.x 是 CSS left，referBounds.y 已经是 WebGL（距底部）
-        // 需要转回 CSS（距顶部）
-        cssX += node.referBounds.x;
-        cssY += ((this._frameCanvasCssHeight || canvasHeight / canvasScaleY) - node.referBounds.y - node.referBounds.height);
-      }
+    if (refBounds) {
+      // referBounds.y 是距底部的 WebGL 坐标，换算成距顶部的 CSS 坐标。
+      cssX += refBounds.x;
+      cssY += (this._frameCanvasCssHeight || canvasHeight / canvasScaleY) - refBounds.y - refBounds.height;
     }
 
     // ========== CSS → WebGL 坐标转换 ==========

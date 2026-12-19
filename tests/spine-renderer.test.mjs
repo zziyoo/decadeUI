@@ -260,3 +260,16 @@ test('未设次数、零和负数维持无限循环并持续通知 complete', as
     node.destroy();
   }
 });
+
+test('动皮坐标仍保留 130×175.5 设计尺寸、比例坐标和随容器缩放的偏移', async () => {
+  const { renderer } = createRenderer();
+  await renderer.loadSpineAssets(loseHp);
+  const node = await renderer.createSpineNode(loseHp);
+  node._origMeta = { x: [10, 0.25], y: 0.75 };
+  node._containerRect = { width: 260, height: 351 };
+  renderer._frameCanvasScaleX = renderer._frameCanvasScaleY = 2;
+  renderer._updateNodeRenderParams(node, 520, 702, 0);
+  assert.equal(node.renderX, (130 * 0.25 + 10) * 4);
+  assert.equal(node.renderY, 0.75 * 702);
+  node.destroy();
+});

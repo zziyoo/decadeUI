@@ -291,7 +291,7 @@ class SharedAnimationPlayer {
 			const duration = durationOf(meta.action);
 			return duration > 0 ? duration * 1000 : 2500;
 		}
-		const defaultAction = actions[actions.length > 1 ? 1 : 0];
+		const defaultAction = actions[0];
 		return defaultAction?.duration > 0 ? defaultAction.duration * 1000 : 2500;
 	}
 
@@ -397,6 +397,7 @@ class SharedAnimationPlayer {
 		if (node.bounds) this.boundsCache.set(filename, node.bounds);
 		this.actionsCache.set(filename, this.renderer.getSpineActions(node));
 		node.opacity = sprite.opacity ?? 1;
+		node._effectCoordinates = true;
 		this.renderer._setupAnimation(node, meta);
 		if (autoDestroy) this.scheduleAutoDestroy(record, node, meta);
 		const containerKind = getDomAnimationKind(parent, position.containerKind);
@@ -610,6 +611,7 @@ class SharedAnimationPlayer {
 		if (force || container.x !== left || container.y !== top || container._contentWidth !== width || container._contentHeight !== height) {
 			container.setPosition(left, top);
 			container.setContentSize(width, height);
+			container._effectBounds = { x: rect.left - left, y: rect.top - top, width: rect.width, height: rect.height };
 			container.setMask(kind === "player" ? null : SpineMask.rect(0, 0, width, height));
 			for (const node of container.spineNodes) node._containerRect = { width, height };
 		}

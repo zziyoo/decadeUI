@@ -120,7 +120,7 @@ export function initSkillAnimations(animation) {
 	// 注册技能动画
 	for (const [skillName, config] of Object.entries(skillDefines)) {
 		lib.animate.skill[skillName] = function (name) {
-			animation.playSpine(config.name, {
+			animation.playSpine({ name: config.name, action: config.action }, {
 				x: config.x,
 				y: config.y,
 				scale: config.scale,
