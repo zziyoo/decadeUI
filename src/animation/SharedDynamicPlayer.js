@@ -33,6 +33,14 @@ function cloneSprite(sprite) {
 	return { ...(sprite || {}) };
 }
 
+function getDynamicAlphaMeta(sprite) {
+	// 旧动皮的布尔 alpha 只决定是否预乘，不是人物或背景透明度。
+	return {
+		alpha: typeof sprite.alpha === "boolean" ? sprite.alpha : undefined,
+		opacity: sprite.opacity ?? (Number.isFinite(sprite.alpha) ? sprite.alpha : 1),
+	};
+}
+
 function applyDoubleAvatarOffset(sprite, isDeputy) {
 	const result = { ...sprite };
 	if (Array.isArray(result.x)) {
@@ -430,8 +438,7 @@ class SharedDynamicRenderer {
 			mirror: sprite.mirror,
 			flipX: sprite.flipX ?? sprite.filpX,
 			flipY: sprite.flipY ?? sprite.filpY,
-			opacity: sprite.opacity,
-			alpha: sprite.alpha,
+			...getDynamicAlphaMeta(sprite),
 			hideSlots: sprite.hideSlots,
 			clipSlots: sprite.clipSlots,
 			disableMask: sprite.disableMask,
@@ -445,7 +452,7 @@ class SharedDynamicRenderer {
 		}
 		node.flipX = !!meta.flipX || !!meta.mirror;
 		node.flipY = !!meta.flipY;
-		node.opacity = meta.opacity ?? meta.alpha ?? 1;
+		node.opacity = meta.opacity;
 		node.visible = record.hidden !== true;
 		node._origMeta = {
 			x: meta.x ?? [0, 0.5],
@@ -490,8 +497,7 @@ class SharedDynamicRenderer {
 			mirror: data.mirror,
 			flipX: data.flipX ?? data.filpX,
 			flipY: data.flipY ?? data.filpY,
-			opacity: data.opacity,
-			alpha: data.alpha,
+			...getDynamicAlphaMeta(data),
 			hideSlots: data.hideSlots,
 			clipSlots: data.clipSlots,
 			disableMask: data.disableMask,
@@ -505,7 +511,7 @@ class SharedDynamicRenderer {
 		}
 		node.flipX = !!meta.flipX || !!meta.mirror;
 		node.flipY = !!meta.flipY;
-		node.opacity = meta.opacity ?? meta.alpha ?? 1;
+		node.opacity = meta.opacity;
 		node.visible = record.hidden !== true;
 		node._origMeta = {
 			x: meta.x ?? [0, 0.5],

@@ -172,3 +172,25 @@ test('动皮与背景各自传递版本和格式，兼容旧版 alpha 与 filpX 
   assert.equal(avatar1.spineNodes[0].opacity, 0.5);
   assert.equal(avatar1.spineNodes[0].flipX, true);
 });
+
+test('动皮和动态背景分别读取预乘标记与透明度，不把 alpha:false 当成隐藏', async t => {
+  // 保留真实 SpineNode 的混合状态，仅跳过资源和 WebGL 初始化。
+  t.mock.method(shared.upperRenderer, 'createSpineNode', async (_name, meta) => new SpineNode({}, null, {}, meta));
+  const variants = [
+    [{ alpha: false }, { alpha: true }, [[1, false], [1, true]]],
+    [{ alpha: true }, { alpha: false }, [[1, true], [1, false]]],
+    [{ alpha: 0.4 }, { alpha: 0 }, [[0.4, false], [0, false]]],
+    [{ alpha: 0 }, { alpha: 0.6 }, [[0, false], [0.6, false]]],
+    [{ alpha: true, opacity: 0.3 }, { alpha: false, opacity: 0.6 }, [[0.3, true], [0.6, false]]],
+    [{ alpha: 0.4, opacity: 0 }, { alpha: 0.6, opacity: 1 }, [[0, false], [1, false]]],
+  ];
+  for (const [foreground, background, expected] of variants) {
+    const player = createPlayer();
+    player.playDynamic({ name: 'hero', ...foreground, beijing: { name: 'bg', ...background } });
+    await flush();
+    const { avatar1, background1 } = shared.playerStates.get(player);
+    const properties = node => [node.opacity, node.premultipliedAlpha];
+    assert.deepEqual([properties(avatar1.spineNodes[0]), properties(background1.spineNodes[0])], expected);
+    player.stopDynamic();
+  }
+});
