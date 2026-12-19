@@ -2,6 +2,8 @@ import { lib, game } from "noname";
 import { dynamicCanvasLayers } from "./containerConfig.js";
 
 let loadPromise = null;
+let loadedCore = null;
+let ownedContext = null;
 let sharedPlayer = null;
 let skHandleId = 0;
 
@@ -9,25 +11,17 @@ function extensionBasePath() {
 	return window.decadeUIPath || `${lib.assetURL || ""}extension/十周年UI/`;
 }
 
-function loadScriptOnce(url) {
+// Only the single flight below may inject these scripts. A failed load must
+// not leave a dead script node that a later attempt waits on indefinitely.
+function loadScript(url) {
 	return new Promise((resolve, reject) => {
-		const existing = document.querySelector(`script[data-decade-laya="${url}"]`);
-		if (existing) {
-			if (existing.dataset.loaded === "true") resolve();
-			else {
-				existing.addEventListener("load", () => resolve(), { once: true });
-				existing.addEventListener("error", reject, { once: true });
-			}
-			return;
-		}
 		const script = document.createElement("script");
-		script.dataset.decadeLaya = url;
 		script.src = url;
-		script.onload = () => {
-			script.dataset.loaded = "true";
-			resolve();
+		script.onload = () => resolve();
+		script.onerror = () => {
+			script.remove();
+			reject(new Error(`无法加载 Laya 脚本：${url}`));
 		};
-		script.onerror = event => reject(event);
 		document.head.appendChild(script);
 	});
 }
@@ -53,11 +47,6 @@ function getDocumentZoom() {
 	return Number.isFinite(bodyZoom) && bodyZoom > 0 ? bodyZoom : 1;
 }
 
-function getLayaCanvas() {
-	const Laya = window.Laya;
-	return Laya?.Render?.canvas || document.getElementById(dynamicCanvasLayers.upper.layaCanvasId) || document.getElementById("layaCanvas");
-}
-
 function getCanvasPixelScale(canvas) {
 	const rect = canvas?.getBoundingClientRect?.();
 	if (!canvas || !rect?.width || !rect?.height) return { x: 1, y: 1, value: 1 };
@@ -68,23 +57,66 @@ function getCanvasPixelScale(canvas) {
 	return { x, y, value: Math.min(x, y) || 1 };
 }
 
-async function ensureLayaLoaded() {
-	if (window.Laya?.Templet) return window.Laya;
-	if (!loadPromise) {
-		const base = extensionBasePath();
-		loadPromise = loadScriptOnce(`${base}src/libs/laya.core.min.js`)
-			.then(() => loadScriptOnce(`${base}src/libs/laya.ani.min.js`))
-			.then(() => {
-				if (!window.Laya?.Templet) throw new Error("Laya runtime loaded but Templet is unavailable");
-				return window.Laya;
-			});
+function conflict() {
+	return new Error("Laya 全局环境或画布已被占用，已停用本次 SK 播放");
+}
+
+function hasConflictingCanvas() {
+	return document.getElementById("layaCanvas") || document.getElementById(dynamicCanvasLayers.upper.layaCanvasId);
+}
+
+function ownsCurrentStage() {
+	return ownedContext && window.Laya === ownedContext.runtime && ownedContext.runtime.stage === ownedContext.stage;
+}
+
+async function createContext() {
+	const base = extensionBasePath();
+	if (!loadedCore) {
+		// The vendored core overwrites both globals on evaluation. Never load
+		// it on top of another extension, even if that extension has no stage yet.
+		if (window.Laya != null || window.Config != null || hasConflictingCanvas()) throw conflict();
+		await loadScript(`${base}src/libs/laya.core.min.js`);
+		if (!window.Laya?.init || !window.Laya.Config || window.Laya.Config !== window.Config) throw conflict();
+		loadedCore = window.Laya;
 	}
+	function assertAvailable() {
+		if (window.Laya !== loadedCore || window.Config !== loadedCore.Config || loadedCore.stage || hasConflictingCanvas()) throw conflict();
+	}
+	assertAvailable();
+	if (!loadedCore.Templet) await loadScript(`${base}src/libs/laya.ani.min.js`);
+	assertAvailable();
+	if (!loadedCore.Templet) throw new Error("Laya runtime loaded but Templet is unavailable");
+	const { Browser, Config, WebGL } = loadedCore;
+	Config.isAlpha = true;
+	Config.isAntialias = true;
+	loadedCore.init(Browser.clientWidth, Browser.clientHeight, WebGL);
+	const stage = loadedCore.stage;
+	const canvas = loadedCore.Render?.canvas;
+	if (!stage || !canvas) throw new Error("Laya 初始化未生成独立的舞台和画布");
+	canvas.id = dynamicCanvasLayers.upper.layaCanvasId;
+	canvas.classList.add("decade-laya-sk-canvas");
+	canvas.style.zIndex = String(dynamicCanvasLayers.upper.layaCssZIndex);
+	canvas.style.pointerEvents = "none";
+	stage.scaleMode = "exactfit";
+	stage.bgColor = null;
+	ownedContext = { runtime: loadedCore, stage, canvas };
+	return ownedContext;
+}
+
+function ensureContext() {
+	if (ownedContext && !ownsCurrentStage()) return Promise.reject(conflict());
+	if (!loadPromise) loadPromise = createContext().catch(error => {
+		loadPromise = null;
+		throw error;
+	});
 	return loadPromise;
 }
 
 class LayaSkInstance {
 	constructor(player, path, options = {}) {
 		this.player = player;
+		this.runtime = player.runtime;
+		this.stage = player.stage;
 		this.id = skHandleId++;
 		this.path = resolveSkPath(path);
 		this.options = options;
@@ -110,7 +142,7 @@ class LayaSkInstance {
 		this.completed = false;
 		this.destroyed = false;
 		this.armature = null;
-		this.templet = options.templet || new window.Laya.Templet();
+		this.templet = options.templet || new this.runtime.Templet();
 		this.ready = new Promise(resolve => (this._resolveReady = resolve));
 		this._bindEvents();
 		if (options.pause) game.pause2?.();
@@ -118,20 +150,20 @@ class LayaSkInstance {
 	}
 
 	_bindEvents() {
-		const { Event } = window.Laya;
+		const { Event } = this.runtime;
 		this.templet.on(Event.COMPLETE, this, this._onLoadComplete);
 		this.templet.on(Event.ERROR, this, this._onLoadError);
 	}
 
 	_offEvents() {
-		const { Event } = window.Laya;
+		const { Event } = this.runtime;
 		this.templet?.off(Event.COMPLETE, this, this._onLoadComplete);
 		this.templet?.off(Event.ERROR, this, this._onLoadError);
 		this._offStopped();
 	}
 
 	_offStopped() {
-		const { Event } = window.Laya;
+		const { Event } = this.runtime;
 		this.armature?.off(Event.STOPPED, this, this._onStopped);
 		this.armature?.off(Event.STOPPED, this, this.end);
 	}
@@ -166,7 +198,7 @@ class LayaSkInstance {
 		this._resolveReady?.(this);
 		if (this.initPlay) this.play(this.options.action, this.loop);
 		if (this.followed) this.startPositionUpdate();
-		window.Laya.stage.addChild(this.armature);
+		this.stage.addChild(this.armature);
 	}
 
 	getActions() {
@@ -190,7 +222,7 @@ class LayaSkInstance {
 			this.onPlay?.(this.armature, this);
 			this.armature.play(resolvedAction, this.loop);
 			// 指定动作不参与序列轮播。keepOnly 保留结束帧，直到调用者切换或清除。
-			if (!this.loop && !this.keepOnly) this.armature.once(window.Laya.Event.STOPPED, this, this.end);
+			if (!this.loop && !this.keepOnly) this.armature.once(this.runtime.Event.STOPPED, this, this.end);
 			return this;
 		}
 		this.playNext();
@@ -208,7 +240,7 @@ class LayaSkInstance {
 		}
 		this.onPlay?.(this.armature, this);
 		this.armature.play(this.currentIndex, false);
-		this.armature.once(window.Laya.Event.STOPPED, this, this._onStopped, [aniNum]);
+		this.armature.once(this.runtime.Event.STOPPED, this, this._onStopped, [aniNum]);
 		return this;
 	}
 
@@ -228,12 +260,12 @@ class LayaSkInstance {
 	startPositionUpdate() {
 		if (!this.referenceElement || !this.armature || this.positionLoop) return;
 		this.positionLoop = true;
-		window.Laya.timer.frameLoop(1, this, this.updatePosition);
+		this.runtime.timer.frameLoop(1, this, this.updatePosition);
 	}
 
 	stopPositionUpdate() {
 		if (!this.positionLoop) return;
-		window.Laya.timer.clear(this, this.updatePosition);
+		this.runtime.timer.clear(this, this.updatePosition);
 		this.positionLoop = false;
 	}
 
@@ -290,7 +322,7 @@ class LayaSkInstance {
 	updatePosition() {
 		if (!this.armature) return;
 		this.applyScale();
-		const canvas = this.player.canvas || getLayaCanvas();
+		const canvas = this.player.canvas;
 		const canvasRect = canvas?.getBoundingClientRect?.() || { left: 0, top: 0, width: 1, height: 1 };
 		const canvasScale = getCanvasPixelScale(canvas);
 		if (this.fixedPos) {
@@ -354,23 +386,11 @@ class LayaSkPlayer {
 	}
 
 	async init() {
-		if (this.ready) return this.ready;
-		this.ready = ensureLayaLoaded().then(() => {
-			const { Browser, WebGL } = window.Laya;
-			if (window.Config) {
-				window.Config.isAlpha = true;
-				window.Config.isAntialias = true;
-			}
-			if (!window.Laya.stage) window.Laya.init(Browser.clientWidth, Browser.clientHeight, WebGL);
-			this.canvas = getLayaCanvas();
-			if (this.canvas) {
-				this.canvas.id = dynamicCanvasLayers.upper.layaCanvasId;
-				this.canvas.classList.add("decade-laya-sk-canvas");
-				this.canvas.style.zIndex = String(dynamicCanvasLayers.upper.layaCssZIndex);
-				this.canvas.style.pointerEvents = "none";
-			}
-			window.Laya.stage.scaleMode = "exactfit";
-			window.Laya.stage.bgColor = null;
+		if (this.ready && this.stage && !ownsCurrentStage()) throw conflict();
+		if (!this.ready) this.ready = ensureContext().then(({ runtime, stage, canvas }) => {
+			this.runtime = runtime;
+			this.stage = stage;
+			this.canvas = canvas;
 			this.resize();
 			if (!this._resizeBound) {
 				window.addEventListener("resize", this._resizeHandler);
@@ -378,19 +398,20 @@ class LayaSkPlayer {
 				this._resizeBound = true;
 			}
 			return this;
+		}).catch(error => {
+			this.ready = null;
+			throw error;
 		});
 		return this.ready;
 	}
 
 	resize() {
-		const Laya = window.Laya;
-		if (!Laya?.Browser) return;
-		if (Laya.stage?.size) Laya.stage.size(Laya.Browser.clientWidth, Laya.Browser.clientHeight);
-		const canvas = this.canvas || getLayaCanvas();
-		if (!canvas) return;
-		this.canvas = canvas;
-		canvas.setAttribute("width", String(Laya.Browser.clientWidth));
-		canvas.setAttribute("height", String(Laya.Browser.clientHeight));
+		if (!this.stage || !ownsCurrentStage()) return;
+		const { Browser } = this.runtime;
+		this.stage.size(Browser.clientWidth, Browser.clientHeight);
+		const canvas = this.canvas;
+		canvas.setAttribute("width", String(Browser.clientWidth));
+		canvas.setAttribute("height", String(Browser.clientHeight));
 		const zoom = getDocumentZoom();
 		canvas.style.transformOrigin = "left top";
 		canvas.style.transform = zoom && zoom !== 1 ? `matrix(${1 / zoom}, 0, 0, ${1 / zoom}, 0, 0)` : "";

@@ -268,7 +268,7 @@ function updatePreviewContainer(state) {
 		state.skCanvas.width = Math.round(rect.width * (window.devicePixelRatio || 1));
 		state.skCanvas.height = Math.round(rect.height * (window.devicePixelRatio || 1));
 		state.skCanvas.style.cssText = state.skCanvasPreviewStyle;
-		window.Laya?.stage?.size?.(rect.width, rect.height);
+		getLayaSkPlayer().stage?.size?.(rect.width, rect.height);
 	}
 	state.skInstance?.updatePosition?.();
 }
@@ -317,11 +317,6 @@ function cleanupPreviewResource(state, destroyRenderer = false) {
 		state.restoreSkStyle = null;
 		state.skCanvasPreviewStyle = null;
 		window.decadeUI?.LayaAnimationsManager && getLayaSkPlayer().resize();
-	}
-	if (state.restoreSkZIndex !== null) {
-		const canvas = document.getElementById("decadeUI-canvas-sk");
-		if (canvas) canvas.style.zIndex = state.restoreSkZIndex;
-		state.restoreSkZIndex = null;
 	}
 }
 
@@ -402,7 +397,6 @@ async function previewSkResource(state, resource) {
 			state.restoreSkStyle = player.canvas.style.cssText || "";
 			state.skCanvasPreviewStyle = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;";
 			state.stage.appendChild(player.canvas);
-			state.restoreSkZIndex = player.canvas.style.zIndex || "";
 			player.canvas.style.cssText = state.skCanvasPreviewStyle;
 			updatePreviewContainer(state);
 		}
@@ -591,7 +585,6 @@ function openPreview() {
 		alpha: 1,
 		offsetX: 0,
 		offsetY: 0,
-		restoreSkZIndex: null,
 		skCanvas: null,
 		restoreSkParent: null,
 		restoreSkStyle: null,

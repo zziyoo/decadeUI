@@ -100,7 +100,7 @@ function createSk(options) {
     on(event, caller, callback) { this[event] = callback.bind(caller); },
     off() {}, loadAni() {}, buildArmature: () => armature,
   };
-  const instance = new LayaSkInstance({ records: new Map() }, 'test', { ...options, templet });
+  const instance = new LayaSkInstance({ records: new Map(), runtime: window.Laya, stage: window.Laya.stage }, 'test', { ...options, templet });
   templet.complete();
   return { instance, armature };
 }
@@ -126,7 +126,7 @@ test('SK 默认顺序播放，切换为指定动作时解除旧的结束监听�
 });
 
 test('加载期间关闭 SK 预览后，ready 正常结束并清除记录', async () => {
-  const player = { records: new Map() };
+  const player = { records: new Map(), runtime: window.Laya, stage: window.Laya.stage };
   const templet = { on() {}, off() {}, loadAni() {} };
   const instance = new LayaSkInstance(player, 'test', { templet });
   player.records.set(instance.id, instance);
