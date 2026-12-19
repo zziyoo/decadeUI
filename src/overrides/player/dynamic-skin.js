@@ -114,7 +114,10 @@ function playerStopDynamic(primary, deputy) {
 		this.dynamic = null;
 	}
 }
-function t() {
+function playerApplyDynamicSkin() {
+	applyDynamicSlots.call(this);
+}
+function applyDynamicSlots(resume) {
 	const i = window.decadeUI;
 	if (!isDynamicSkinEnabled() || null === _status.mode) return void this.stopDynamic?.();
 	if (this.classList.contains("out")) return void this.stopDynamic?.();
@@ -124,11 +127,21 @@ function t() {
 		!this.dynamic && i.CUR_DYNAMIC >= i.MAX_DYNAMIC)
 	)
 		return;
-	const n = i.dynamicSkin;
-	if (!n) return;
-	const e = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
-	e.forEach((e, a) => {
-		const r = n[e];
+	const names = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
+	const qhly = typeof game.qhly_changeDynamicSkin === "function";
+	if (qhly) {
+		// 千幻决定选哪张皮（也可以选择静态皮）；只接管最终播放接口。
+		defineSharedEntries(this);
+		lib.qhly_playdynamic = playerPlayDynamic;
+		lib.qhly_stopdynamic = playerStopDynamic;
+	}
+	names.forEach((name, a) => {
+		const previous = resume?.[a];
+		if (!name || (resume && !previous)) return;
+		if (qhly) return game.qhly_changeDynamicSkin(this, undefined, name, a === 1, true);
+		// 使用播放前的配置，不能再次给已经偏移过的双将坐标叠加偏移。
+		if (previous?.name === name && previous.sprite) return this.playDynamic(previous.sprite, a === 1, previous.outcropMask);
+		const r = i.dynamicSkin?.[name];
 		if (!r) return;
 		const o = pickDynamicSkinName(r);
 		if (!o) return;
@@ -144,11 +157,46 @@ function t() {
 		this.playDynamic(d, 1 === a);
 	});
 }
-function o() {
-	const _origOut = lib.element.player.out;
-	lib.element.player.out = function () {
-		const result = _origOut.apply(this, arguments);
-		this.stopDynamic?.();
+function defineSharedEntries(target) {
+	if (!target) return;
+	for (const [key, value] of [["playDynamic", playerPlayDynamic], ["stopDynamic", playerStopDynamic]]) {
+		const descriptor = Object.getOwnPropertyDescriptor(target, key);
+		if (target[key] === value || descriptor?.configurable === false) continue;
+		Object.defineProperty(target, key, {
+			configurable: true,
+			enumerable: true,
+			writable: true,
+			value,
+		});
+	}
+}
+function setupDynamicSkinOutHook() {
+	const suspended = new WeakMap();
+	const proto = lib.element.player;
+	const originalOut = proto.out;
+	const originalIn = proto.in;
+	proto.out = function (...args) {
+		const wasOut = this.classList.contains("out");
+		const result = originalOut.apply(this, args);
+		if (!wasOut && this.dynamic && this.classList.contains("out")) {
+			const state = getSharedDynamicRenderer().playerStates.get(this);
+			const slots = ["primary", "deputy"].map((slot, index) => this.dynamic?.[slot] && {
+				name: index ? this.name2 : this.name1,
+				sprite: state?.records[slot]?.sourceSprite,
+				outcropMask: state?.outcropMask,
+			});
+			if (slots.some(Boolean)) suspended.set(this, slots);
+			this.stopDynamic?.();
+		}
+		return result;
+	};
+	if (typeof originalIn === "function") proto.in = function (...args) {
+		const result = originalIn.apply(this, args);
+		const slots = suspended.get(this);
+		if (slots && !this.classList.contains("out")) {
+			suspended.delete(this);
+			applyDynamicSlots.call(this, slots);
+		}
 		return result;
 	};
 
@@ -157,30 +205,17 @@ function o() {
 	// 执行完后恢复统一入口：千幻仍可选择皮肤、整理配置，但最终播放状态、
 	// renderer 消息和 Canvas 必须由十周年UI共享播放器持有。
 	const restoreSharedDynamicEntry = () => {
-		const defineEntry = target => {
-			if (!target) return;
-			for (const [key, value] of [["playDynamic", playerPlayDynamic], ["stopDynamic", playerStopDynamic]]) {
-				const descriptor = Object.getOwnPropertyDescriptor(target, key);
-				if (descriptor && descriptor.configurable === false) continue;
-				Object.defineProperty(target, key, {
-					configurable: true,
-					enumerable: true,
-					writable: true,
-					value,
-				});
-			}
-		};
 		// 千幻的换肤预览和大头像不一定是 game.player，而是直接调用这两个
 		// 公开函数；它们也必须进入同一共享播放入口，否则仍会实例化旧
 		// DynamicPlayer/AnimationPlayer 并用固定 runtime 解析新版 atlas。
 		lib.qhly_playdynamic = playerPlayDynamic;
 		lib.qhly_stopdynamic = playerStopDynamic;
-		defineEntry(lib.element.player);
+		defineSharedEntries(lib.element.player);
 		for (const player of game.players || []) {
 			const oldDynamic = player.dynamic;
 			const primary = oldDynamic && !oldDynamic._decadeSharedDynamic ? oldDynamic.primary : null;
 			const deputy = oldDynamic && !oldDynamic._decadeSharedDynamic ? oldDynamic.deputy : null;
-			defineEntry(player);
+			defineSharedEntries(player);
 			// 千幻可能已在本回调之前创建并播放了旧逐 Canvas 动皮；只恢复
 			// 函数还不够，要把当前正在播放的配置一并迁移到共享播放器。
 			if (primary || deputy) {
@@ -198,4 +233,4 @@ function o() {
 	};
 	lib.arenaReady?.push?.(() => setTimeout(restoreSharedDynamicEntry, 0));
 }
-export { t as playerApplyDynamicSkin, playerPlayDynamic, playerStopDynamic, o as setupDynamicSkinOutHook };
+export { playerApplyDynamicSkin, playerPlayDynamic, playerStopDynamic, setupDynamicSkinOutHook };

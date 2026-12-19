@@ -332,6 +332,7 @@ class SharedDynamicRenderer {
 		state.outcropMask = window.decadeUI?.config?.dynamicSkinOutcrop || false;
 		const record = {
 			slot,
+			sourceSprite: sprite,
 			handle: data,
 			nodes: [],
 			cancelled: false,
@@ -639,7 +640,9 @@ class SharedDynamicRenderer {
 
 	getLegacyRecord(state, skinId, isPrimary) {
 		const records = Object.values(state?.records || {}).filter(Boolean);
-		return records.find(record => record.handle?.id === skinId) || ("boolean" == typeof isPrimary ? state?.records?.[isPrimary ? "primary" : "deputy"] : null) || records[0] || null;
+		if (skinId != null) return records.find(record => record.handle?.id === skinId) || null;
+		if (typeof isPrimary === "boolean") return state?.records?.[isPrimary ? "primary" : "deputy"] || null;
+		return records[0] || null;
 	}
 
 	emitLegacyRendererMessage(data) {
@@ -653,7 +656,10 @@ class SharedDynamicRenderer {
 		const messageId = message.id ?? message.data?.id;
 		const state = this.legacyStates.get(messageId);
 		if (!state && "StartPlay" !== message.message) return;
-		const record = this.getLegacyRecord(state, message.skinID ?? message.skinId, message.isPrimary);
+		const skinId = message.skinID ?? message.skinId;
+		const record = this.getLegacyRecord(state, skinId, message.isPrimary);
+		// 旧消息可能在原位换肤后才到达，不能把它转交给当前皮肤。
+		if (!record && (skinId != null || !["StartPlay", "UPDATE", "hideAllNode"].includes(message.message))) return false;
 		const nodes = record?.nodes || [];
 		const setVisible = visible => {
 			if (record) record.hidden = !visible;
