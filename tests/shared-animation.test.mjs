@@ -184,3 +184,36 @@ test("卡牌相同资源的排队请求可单独停止，停止全部也涵盖�
 	assert.deepEqual(played, [name]);
 	ap.cap.animations.pop();
 });
+
+test("公共有限循环播放正好 N 遍，最后释放句柄、节点、纹理引用和挂载记录", async () => {
+	for (const count of [1, 3]) {
+		for (const callback of [false, true]) {
+			let completions = 0;
+			const parent = new HTMLElement("player");
+			const handle = decadeUI.loopSpine({
+				name, loopCount: count, ...(callback ? { oncomplete: () => completions++ } : {}),
+			}, { parent });
+			await flush();
+			const record = ap.records.get(handle.id);
+			const [node] = record.nodes;
+			const { state, skeleton } = node;
+			const entry = state.getCurrent(0);
+			const duration = entry.animation.duration;
+			const step = duration / 10;
+			// 真实 Spine AnimationState 产生 complete 事件，不伪造回调或到期计时器。
+			state.apply(skeleton);
+			for (let frame = 1; frame <= count * 10 + 2 && !handle.completed; frame++) {
+				state.update(step);
+				state.apply(skeleton);
+				if (frame < count * 10 - 1) assert.equal(handle.completed, false);
+			}
+			assert.equal(handle.completed, true, "有限循环结束后公共句柄必须完成");
+			assert.equal(node.loopCount, 0);
+			assert.equal(node.destroyed, true);
+			assert.equal(ap.records.has(handle.id), false);
+			assert.equal(ap.domContainers.has(parent), false);
+			assert.equal(ap.hasSpine(name), false);
+			assert.equal(completions, callback ? count : 0);
+		}
+	}
+});

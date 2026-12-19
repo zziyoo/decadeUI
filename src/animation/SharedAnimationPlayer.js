@@ -364,12 +364,12 @@ class SharedAnimationPlayer {
 		}
 		const autoDestroy = !(sprite.loop ?? false);
 		const oncomplete = position.oncomplete ?? sprite.oncomplete;
-		if (autoDestroy || oncomplete) {
+		if (autoDestroy || sprite.loopCount > 0 || oncomplete) {
 			meta.oncomplete = () => {
 				try {
 					oncomplete?.();
 				} finally {
-					if (autoDestroy) this.destroyRecord(record);
+					if (node.completed) this.destroyRecord(record);
 				}
 			};
 		}

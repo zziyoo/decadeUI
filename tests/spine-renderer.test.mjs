@@ -194,3 +194,69 @@ test('4.0 同名页分别由各自图集持有，释放后不留别名且只销�
   assert.deepEqual(disposed, ['dir/a.atlas', 'dir/b.atlas']);
   assert.deepEqual(Object.keys(manager.assets), []);
 });
+
+test('WebGL1 环境缺少 WebGL2 构造函数时仍可创建渲染器', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'WebGL2RenderingContext');
+  const gl = {};
+  class WebGL1Canvas extends HTMLCanvasElement {
+    getContext(type) { return type === 'webgl' ? gl : null; }
+  }
+  try {
+    delete globalThis.WebGL2RenderingContext;
+    const renderer = new SpineRenderer(new WebGL1Canvas());
+    assert.equal(renderer.gl, gl);
+    assert.ok(!renderer.gl.isWebgl2);
+  } finally {
+    Object.defineProperty(globalThis, 'WebGL2RenderingContext', descriptor);
+  }
+  assert.equal(createRenderer().renderer.gl.isWebgl2, true);
+});
+
+test('循环次数仅由主轨末段消耗，队列前导动作不终止节点，保留两种回调', async () => {
+  const { renderer } = createRenderer();
+  await renderer.loadSpineAssets(loseHp);
+  const end = [], complete = [];
+  const meta = {
+    loop: true, loopCount: 2,
+    animationEnd: entry => end.push(entry),
+    oncomplete: entry => complete.push(entry),
+  };
+  const node = await renderer.createSpineNode(loseHp, meta);
+  const action = node.skeleton.data.animations[0].name;
+  renderer._setupAnimation(node, { ...meta, action: [action, action] });
+  node.state.setAnimation(1, action, true);
+  const prelude = node.state.getCurrent(0);
+  const repeated = prelude.next;
+  const step = repeated.animation.duration / 10;
+  node.state.apply(node.skeleton);
+  for (let frame = 0; frame < 40 && !node.completed; frame++) {
+    node.state.update(step);
+    node.state.apply(node.skeleton);
+  }
+  assert.ok(node.completed);
+  assert.equal(repeated.loop, false);
+  assert.equal(node.loopCount, 0);
+  assert.equal(end.filter(entry => entry === repeated).length, 2);
+  assert.deepEqual(complete, end);
+});
+
+test('未设次数、零和负数维持无限循环并持续通知 complete', async () => {
+  const { renderer } = createRenderer();
+  for (const loopCount of [undefined, 0, -1]) {
+    await renderer.loadSpineAssets(loseHp);
+    let completions = 0;
+    const meta = { loop: true, loopCount, oncomplete: () => completions++ };
+    const node = await renderer.createSpineNode(loseHp, meta);
+    renderer._setupAnimation(node, meta);
+    const step = node.state.getCurrent(0).animation.duration / 10;
+    node.state.apply(node.skeleton);
+    for (let frame = 0; frame < 35; frame++) {
+      node.state.update(step);
+      node.state.apply(node.skeleton);
+    }
+    assert.equal(completions, 3);
+    assert.equal(node.completed, false);
+    assert.equal(node.state.getCurrent(0).loop, true);
+    node.destroy();
+  }
+});

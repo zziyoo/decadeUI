@@ -1282,7 +1282,8 @@ class SpineRenderer {
 
   _initWebGL() {
     const opts = { alpha: true, premultipliedAlpha: false, stencil: true };
-    this.gl = this.canvas.getContext('webgl2', opts) || this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
+    const gl2 = this.canvas.getContext('webgl2', opts);
+    this.gl = gl2 || this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
     if (!this.gl) {
       // 诊断：检查当前页面有多少 WebGL 上下文
       const canvases = document.querySelectorAll('canvas');
@@ -1296,9 +1297,7 @@ class SpineRenderer {
       console.error(`[SpineRenderer] WebGL 不可用（当前页面约 ${webglCount} 个 canvas，WebGL 上下文数量可能已达浏览器上限）`);
       return;
     }
-    if (this.gl instanceof WebGL2RenderingContext) {
-      this.gl.isWebgl2 = true;
-    }
+    if (gl2) gl2.isWebgl2 = true;
     // 标记为雷霆拥有的上下文（防止被 WebGLGuard 主动释放）
     if (window.__tlMarkWebGLContext) {
       window.__tlMarkWebGLContext(this.canvas, this.gl);
@@ -1656,7 +1655,7 @@ class SpineRenderer {
       const action = meta.action;
       if (Array.isArray(action)) {
         action.forEach((animName, index) => {
-          const loop = index === action.length - 1;
+          const loop = index === action.length - 1 && (meta.loop ?? true);
           state.addAnimation(0, animName, loop, 0);
         });
       } else {
@@ -1669,13 +1668,16 @@ class SpineRenderer {
       state.setAnimation(0, defaultAnim, meta.loop ?? true);
     }
 
-    // 动画完成回调。非循环特效在 complete 后标记完成并触发上层清理，避免停在最后一帧。
-    if (meta.animationEnd || node.oncomplete || (meta.loop ?? true) === false) {
+    // 回调仍接收每次 complete；只有主轨当前末段能消耗循环次数或结束整个节点。
+    if (meta.animationEnd || node.oncomplete || node.loopCount > 0 || (meta.loop ?? true) === false) {
       state.addListener({
         complete: entry => {
+          if (entry === state.getCurrent(0) && !entry.next) {
+            if (entry.loop && node.loopCount > 0 && --node.loopCount === 0) entry.loop = false;
+            if (!entry.loop) node.completed = true;
+          }
           meta.animationEnd?.(entry);
           node.oncomplete?.(entry);
-          if (entry?.loop === false || (meta.loop ?? true) === false) node.completed = true;
         },
       });
     }
