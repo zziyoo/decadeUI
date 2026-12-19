@@ -4,6 +4,7 @@
 	"license": "GPL-3.0-only",
 	"type": "module",
 	"scripts": {
+		"test": "node --test",
 		"build": "vite build",
 		"build:watch": "vite build --watch --mode development"
 	},

@@ -92,14 +92,14 @@
 	animation: red-glow 0.5s linear infinite;
 	/*	background-image: url("../../image/ui/effects/XZ.jpg");*/
 	opacity: 1;
-	z-index: 66;
+	z-index: 2;
 }
 
 /* 绿色光效(回合中) */
 #arena > .player.glow_phase:not(.selectable)::before {
 	animation: green-glow 1s linear infinite;
 	opacity: 1;
-	z-index: 66;
+	z-index: 2;
 }
 
 /* 粉色光效(可选中-主玩家) */
@@ -107,7 +107,7 @@
 	animation: pink-glow 0.5s linear infinite;
 	/*	background-image: url("../../image/ui/effects/KXZ.jpg");*/
 	opacity: 1;
-	z-index: 66;
+	z-index: 2;
 	width: 132px !important;
 	hight: 175px !important;
 	top: 0px !important;
@@ -117,7 +117,7 @@
 /* 绿色光效(可选中-其他玩家) */
 #arena > .player.selectable:not(.selected):not(.target):not([data-position="0"])::before {
 	animation: blue-glow 0.5s linear infinite;
-	z-index: 66;
+	z-index: 2;
 	top: -30px;
 	left: -63px;
 }
@@ -144,7 +144,7 @@
 	opacity: 0;
 	transition: opacity 0.3s ease-in-out;
 	pointer-events: none;
-	z-index: 66;
+	z-index: 8;
 }
 
 .player.un-selectable:not(.selectable) > .mask {
@@ -169,7 +169,7 @@
 	background-size: cover;
 	background-position-x: -120px;
 	transition-duration: 0.4s;
-	z-index: 89;
+	z-index: 8;
 }
 
 .player.linked2 > .chain {
@@ -204,7 +204,7 @@
 	height: 230px;
 	transition: none;
 	pointer-events: none;
-	z-index: 67;
+	z-index: 6;
 }
 
 .player.connect > div:not(.avatar):not(.name):not(.nameol):not(.hp):not(.room):not(.gaming):not(.identity).camp-wrap,
@@ -307,7 +307,7 @@
 /* 边框等级样式 */
 #arena.decadeUI[data-border-level="one"] .player > .camp-wrap > .camp-border,
 .player[data-border-level="one"] > .camp-wrap > .camp-border {
-	background-image: url("../../image/styles/decade/border_campOL1.png");
+	background-image: url("../../image/styles/decade/border_camp1.png");
 }
 
 #arena.decadeUI[data-border-level="two"] .player > .camp-wrap > .camp-border,
@@ -373,7 +373,7 @@
 	writing-mode: vertical-rl;
 	text-shadow: none !important;
 	filter: none !important;
-	z-index: 79;
+	z-index: 6;
 }
 
 /* 主将名 */
@@ -512,7 +512,7 @@
 	font-family: "shousha";
 	text-shadow: 0 0 2px black;
 	background: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.4) 40%, rgba(0, 0, 0, 0.4) 60%, transparent 100%);
-	z-index: 89;
+	z-index: 7;
 	pointer-events: none;
 }
 
@@ -532,7 +532,7 @@
 		transform 0.1s linear,
 		opacity 0.1s linear,
 		height 0.1s linear;
-	z-index: 88;
+	z-index: 7;
 }
 
 .player[data-position="0"] > .hp-wrap {
@@ -655,7 +655,7 @@
 	color: white;
 	background: url("../../image/styles/decade/shieldOL.png") no-repeat;
 	background-size: 100% 100%;
-	z-index: 100;
+	z-index: 12;
 }
 
 /** 武将头像 */
@@ -676,7 +676,7 @@
 	background-repeat: no-repeat;
 	background-position: top;
 	transition: opacity, transform;
-	z-index: 61;
+	z-index: 6;
 }
 
 .player.fullskin2 > .primary-avatar {
@@ -704,7 +704,7 @@
 	background-repeat: no-repeat;
 	background-position: top;
 	transition: opacity, transform;
-	z-index: 61;
+	z-index: 6;
 }
 
 /* 暗将/动皮隐藏 */
@@ -771,12 +771,13 @@
 	background-size: cover;
 	background-repeat: no-repeat;
 	pointer-events: none;
-	z-index: 60;
+	z-index: 5;
 }
 
 #arena[data-dynamic-skin-outcrop="on"] .player > .dynamic-wrap {
 	border-radius: 0 3px 3px 0;
-}
+
+	z-index: 8;}
 
 .player > .dynamic-wrap > .animation-player {
 	display: block;
@@ -858,7 +859,7 @@
 	height: auto;
 	padding-bottom: 0;
 	transition: opacity, transform, background;
-	z-index: 88;
+	z-index: 7;
 }
 
 .player > .dui-marks > .mark {
@@ -968,7 +969,7 @@
 	overflow-x: hidden;
 	justify-content: flex-start;
 	/*	align-content: flex-end;*/
-	z-index: 66;
+	z-index: 6;
 }
 
 #arena[data-player-mark-style="decade"] > .player > .dui-marks > .mark {
@@ -1090,7 +1091,7 @@
 	width: auto;
 	height: 0;
 	padding-bottom: 0;
-	z-index: 99;
+	z-index: 7;
 }
 
 .player[data-position="0"] > .judges,
@@ -1230,7 +1231,7 @@
 		0 0 10px #000;*/
 	transform: scale(1.2);
 	pointer-events: none;
-	z-index: 89;
+	z-index: 7;
 }
 
 .player[data-position="0"] > .seat {
@@ -1284,7 +1285,7 @@
 	background-size: 100% 100%;
 	background-position: 0 -1px;
 	transition: transform, opacity;
-	z-index: 98;
+	z-index: 6;
 }
 
 .player[data-position="0"] > .card-count {
@@ -1320,7 +1321,7 @@
 	background-position: center;
 	transform: none;
 	transition: none;
-	z-index: 89;
+	z-index: 7;
 }
 
 .player > .identity[data-color="rYe"] {
@@ -1367,7 +1368,7 @@
 .player > .damage {
 	width: 100%;
 	text-shadow: none;
-	z-index: 91;
+	z-index: 15;
 	opacity: 0;
 	transform: scale(0.7);
 	transition: all 0.3s ease-out;
@@ -1405,7 +1406,7 @@
 	top: auto;
 	bottom: 0px;
 	width: 100%;
-	z-index: 88;
+	z-index: 14;
 }
 
 .player[data-position="0"] > .timerbar {
@@ -1438,7 +1439,7 @@
 	font-size: 32px;
 	font-family: "xinwei";
 	text-align: center;
-	z-index: 89;
+	z-index: 14;
 }
 
 /** 死亡状态 */
@@ -1474,7 +1475,7 @@
 	background-position: center;
 	transform: none;
 	opacity: 0;
-	z-index: 61;
+	z-index: 7;
 }
 
 .player.opposite-camp > .died-identity {
@@ -1489,18 +1490,19 @@
 /** 获得技能显示 */
 .player > .gain-skill {
 	position: absolute;
-	left: 15px;
-	right: 15px;
-	bottom: calc(3% + 81px);
-	max-height: calc(97% - 81px);
-	font-size: 20px;
-	font-family: yuanli;
-	color: rgb(255, 255, 200);
+	left: 70%;
+	right: 0;
+	bottom: calc(3% + 100px);
+	max-height: calc(9% - 1px);
+	overflow-y: auto;
+	overflow-x: hidden;
+	font-size: 15px;
+	font-family: "HYXLSJ";
+	border-radius: 4px;
+	background-color: rgba(0, 0, 0, 0.6);
 	text-align: center;
-	text-shadow:
-		0 0 3px rgba(0, 0, 0, 0.8),
-		0 0 6px rgba(0, 0, 0, 0.6);
-	z-index: 87;
+	transform: translateX(-1px);
+	z-index: 7;
 }
 
 #arena.decadeUI[data-gain-skills-visible="off"] > .player > .gain-skill,
@@ -1520,7 +1522,7 @@
 	background: url("../../image/ui/mask/turn_over_mask.png");
 	background-size: cover;
 	pointer-events: none;
-	z-index: 62;
+	z-index: 6;
 }
 
 .player.turnedover > .turned-over {
@@ -1533,7 +1535,7 @@
 
 /* 边框背景 */
 .player > .framebg {
-	z-index: 63;
+	z-index: 8;
 }
 
 /** 身份标记框 */
@@ -1546,7 +1548,7 @@
 	left: 16%;
 	width: 68%;
 	height: auto;
-	z-index: 99;
+	z-index: 9;
 }
 
 .player > .identity-mark-box > .identity-mark-item {
@@ -1588,7 +1590,7 @@
 	border-image-source: url("../../image/ui/dialog/chat_bubble.png");
 	box-sizing: border-box;
 	word-break: break-all;
-	z-index: 99;
+	z-index: 9;
 }
 
 /** 特殊标记(界/神/SP/TW) */
@@ -1603,24 +1605,28 @@
 	height: 34px;
 	background-size: 100% 100%;
 	pointer-events: none;
-	z-index: 87;
+	z-index: 6;
 }
 
 .player > .jie-mark {
 	background-image: url("../../image/ui/mark/mark_jie.png");
-}
+
+	z-index: 6;}
 
 .player > .shen-mark {
 	background-image: url("../../image/ui/mark/mark_shen.png");
-}
+
+	z-index: 6;}
 
 .player > .sp-mark {
 	background-image: url("../../image/ui/mark/mark_sp.png");
-}
+
+	z-index: 6;}
 
 .player > .tw-mark {
 	background-image: url("../../image/ui/mark/mark_tw.png");
-}
+
+	z-index: 6;}
 
 /** Tip提示 */
 .player .tipContainer {
@@ -1628,7 +1634,7 @@
 	width: 82% !important;
 	right: 2px;
 	bottom: 100px;
-	z-index: 110 !important;
+	z-index: 10 !important;
 }
 
 .player .tipContainer > .tip {

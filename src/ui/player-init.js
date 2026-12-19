@@ -58,19 +58,13 @@ export function createPlayerInit(base) {
 		}
 
 		// 动态皮肤
-		/** @type {number} */
-		let CUR_DYNAMIC = decadeUI.CUR_DYNAMIC ?? 0;
-		/** @type {number} */
-		let MAX_DYNAMIC = decadeUI.MAX_DYNAMIC ?? (decadeUI.isMobile() ? 2 : 10) + (window.OffscreenCanvas ? 8 : 0);
-		decadeUI.CUR_DYNAMIC = CUR_DYNAMIC;
-		decadeUI.MAX_DYNAMIC = MAX_DYNAMIC;
-
 		if (this.dynamic) this.stopDynamic();
-		const showDynamic = (this.dynamic || CUR_DYNAMIC < MAX_DYNAMIC) && decadeUI.config.dynamicSkin;
+		decadeUI.CUR_DYNAMIC ??= 0;
+		decadeUI.MAX_DYNAMIC ??= (decadeUI.isMobile() ? 2 : 10) + (window.OffscreenCanvas ? 8 : 0);
+		const showDynamic = decadeUI.CUR_DYNAMIC < decadeUI.MAX_DYNAMIC && decadeUI.config.dynamicSkin;
 		if (showDynamic && _status.mode !== null) {
 			const dskins = decadeUI.dynamicSkin;
 			const avatars = this.doubleAvatar ? [character, character2] : [character];
-			let increased;
 			for (let i = 0; i < avatars.length; i++) {
 				const skins = dskins[avatars[i]];
 				if (!skins) continue;
@@ -80,31 +74,17 @@ export function createPlayerInit(base) {
 					continue;
 				}
 				const skin = skins[keys[0]];
-				if (skin.speed === undefined) skin.speed = 1;
 				this.playDynamic(
 					{
-						name: skin.name,
-						action: skin.action,
+						...skin,
+						skinName: keys[0],
 						loop: true,
 						loopCount: -1,
-						speed: skin.speed,
-						filpX: undefined,
-						filpY: undefined,
-						opacity: undefined,
-						x: skin.x,
-						y: skin.y,
-						scale: skin.scale,
-						angle: skin.angle,
-						hideSlots: skin.hideSlots,
-						clipSlots: skin.clipSlots,
+						speed: skin.speed ?? 1,
+						player: skin.player || skin,
 					},
 					i === 1
 				);
-				this.$dynamicWrap.style.backgroundImage = `url("${decadeUIPath}assets/dynamic/${skin.background}")`;
-				if (!increased) {
-					increased = true;
-					decadeUI.CUR_DYNAMIC++;
-				}
 			}
 		}
 

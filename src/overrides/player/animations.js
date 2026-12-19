@@ -294,6 +294,7 @@ function getDeathImageUrl(style, identity, player) {
 
 	const styleMap = {
 		onlineUI: `online/dead4_${identity}.png`,
+		threedol: `online/dead4_${identity}.png`,
 		babysha: `baby/dead3_${identity}.png`,
 		codename: `codename/dead_${identity}.png`,
 		on: `decade/dead_${identity}.png`,
@@ -335,7 +336,7 @@ export function playerSkill(name, type, color, avatar) {
 			}
 
 			decadeUI.delay(2500);
-			if (name) decadeUI.effect.skill(player, name, avatar);
+			if (name) decadeUI.effect.skill(player, name, avatar, color);
 		},
 		this,
 		type,

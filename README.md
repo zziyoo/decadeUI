@@ -8,11 +8,48 @@
 
 - [卡牌皮肤注册](docs/card-skin-api.md) - 外部扩展注册卡牌皮肤的方法
 - [前缀角标注册](docs/prefix-mark-api.md) - 武将前缀角标的配置方法
-- [动态皮肤配置](docs/dynamic-skin-api.md) - Spine骨骼动画皮肤的配置方法
+- [动态皮肤与扩展兼容 API](docs/dynamic-skin-api.md) - 动皮配置、共享 Canvas、新旧 API 兼容与换肤扩展迁移方法
 - [露头头像配置](docs/outcrop-avatar-api.md) - 露头头像的目录结构和API
-- [骨骼动画定位](docs/spine-positioning-api.md) - Spine骨骼动画定位系统说明
+- [普通 Spine 与骨骼动画定位](docs/spine-positioning-api.md) - 全屏特效层、外部扩展播放 API 和定位系统说明
 - [版本更新日志](docs/update.md) - 十周年UI版本更新日志
 - [报错兜底处理](docs/secret.md) - 与无名杀版本不匹配下游玩方法
+
+## 动态背景
+
+进入“十周年UI设置 → 外观 → 动态背景”，可选择已配置的动态背景；选择“关闭”即可停止播放。
+
+菜单列出的是背景配置，并不代表素材已安装。使用前请将对应的骨骼、图集和纹理放入下述目录；本仓库不附带这些可选背景的完整素材包。
+
+动态背景列表来自 `src/skins/dynamicBackground.js` 中的 `dynamicBackgroundConfig`。新增配置示例：
+
+```javascript
+export const dynamicBackgroundConfig = {
+	"显示名称": {
+		name: "武将/皮肤/daiji",
+		version: "4.0",
+		x: [0, 0.5],
+		y: [0, 0.5],
+		scale: 1.5,
+		beijing: {
+			name: "武将/皮肤/beijing",
+			version: "4.0",
+			x: [0, 0.5],
+			y: [0, 0.5],
+			scale: 1.5,
+		},
+	},
+};
+```
+
+骨骼资源放在 `assets/dynamic/` 下，`name` 填写相对路径，不需要扩展名。主体和 `beijing` 会在独立背景 Canvas 中分层循环播放，并自动响应窗口 resize。
+
+### SK 预览兼容性
+
+SK 使用单例 Laya 舞台。如果其他扩展已占用 Laya、Config 或相同的画布，本次 SK 播放会提示冲突并停止，不会接管已有舞台；Spine 不依赖此舞台。若只是脚本加载失败，可再次尝试。
+
+请等其他扩展初始化完毕后再打开 SK。目前两个扩展在**同一时间首次加载** Laya 时尚无独立运行环境：外部脚本可能在检查与执行之间注册全局对象。用随附库模拟这一时序时，核心库可覆盖已注册的 Config，动画库遇到不兼容的 Laya 也可能抛错。此类并发启动不属于已验证的兼容场景。
+
+完整改动见 [本次改动说明](docs/update.md)。
 
 ## 相关链接
 

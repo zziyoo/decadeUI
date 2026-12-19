@@ -20,6 +20,7 @@ import { setupCardDragSort } from "./features/cardDragSort.js";
 import { setupEquipHand } from "./features/equipHand.js";
 import { setupLuckyCard } from "./features/luckyCard.js";
 import { setupExtensionToggle } from "./features/extensionToggle.js";
+import { setupSpinePreviewMenu } from "./features/spinePreviewMenu.js";
 import { setupStyleHotkeys } from "./features/styleHotkeys.js";
 import { setupDisableBrowserShortcuts } from "./features/disableBrowserShortcuts.js";
 import { setupWelcomeDialog } from "./features/welcomeDialog.js";
@@ -30,6 +31,7 @@ import { setupSkillDieAudio, setupAudioHooks, setupEnhancedAudio, setupCharacter
 
 // 皮肤模块
 import { setupDynamicSkin } from "./skins/dynamicSkin.js";
+import { setupDecadeAnimationTools } from "./skins/decadeAnimationTools.js";
 
 // UI模块
 import { registerLegacyModules } from "./ui/progress-bar.js";
@@ -93,6 +95,8 @@ export const finalizeDecadeUICore = (decadeUI, config) => {
 	setupAudioHooks();
 	setupCharacterAudio();
 	setupDynamicSkin();
+	setupDecadeAnimationTools();
+	setupSpinePreviewMenu();
 	setupWelcomeDialog(lib.extensionPack.十周年UI);
 
 	console.timeEnd(decadeUIName);
@@ -154,7 +158,10 @@ export async function content(config) {
 		...config,
 		dynamicSkin: lib.config.extension_十周年UI_dynamicSkin ?? false,
 		newDecadeStyle: lib.config.extension_十周年UI_newDecadeStyle ?? "on",
-		dynamicSkinOutcrop: lib.config.extension_十周年UI_dynamicSkinOutcrop ?? false,
+		dynamicSkinOutcrop: (() => {
+			const style = lib.config.extension_十周年UI_outcropSkin;
+			return style && style !== "off" ? style : false;
+		})(),
 		rightLayout: lib.config.extension_十周年UI_rightLayout === "on",
 	};
 
