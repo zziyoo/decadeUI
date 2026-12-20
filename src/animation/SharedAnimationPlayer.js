@@ -164,9 +164,12 @@ class SharedAnimationPlayer {
 
 	loadSpine(name, fileType = "skel", done, fail) {
 		this.renderer.loadSpineAssets(this.resolvePath(name), fileType).then(success => {
-			if (success) return this.cacheSpineMeta(name, fileType).then(done);
+			if (success) return this.cacheSpineMeta(name, fileType).then(() => done?.());
 			fail?.();
-		}, error => fail?.(error));
+		}, error => fail?.(error)).catch(error => {
+			// done/fail 回调自身抛出的异常不能变成未处理的 Promise 拒绝
+			console.warn("[SharedAnimationPlayer] loadSpine 回调异常:", name, error);
+		});
 	}
 
 	prepSpine() {}
