@@ -5,7 +5,7 @@
  */
 import { createCollapseTitle, createCollapseEnd } from "../utils.js";
 import { dynamicBackgroundItems } from "../../animation/backgroundAnimation.js";
-import { onExtensionToggleClick, onExtensionToggleUpdate, onNewDecadeStyleClick, onNewDecadeStyleUpdate, onOutcropSkinClick, onOutcropSkinUpdate, onBorderLevelUpdate, onAloneEquipUpdate, onMeanPrettifyClick, onDynamicBackgroundClick, onDynamicSkinClick, onDynamicSkinZoomCompatClick } from "../handlers/appearance-handlers.js";
+import { onExtensionToggleClick, onExtensionToggleUpdate, onNewDecadeStyleClick, onNewDecadeStyleUpdate, onOutcropSkinClick, onOutcropSkinUpdate, onBorderLevelUpdate, onAloneEquipUpdate, onMeanPrettifyClick, onDynamicBackgroundClick, onDynamicSkinClick, onDynamicSkinOutcropUpdate, onDynamicSkinZoomCompatClick } from "../handlers/appearance-handlers.js";
 import { game, ui } from "noname";
 
 /**
@@ -155,6 +155,17 @@ export const dynamicSkin = {
 	onclick: onDynamicSkinClick,
 };
 
+/**
+ * 动皮露头配置
+ * @type {Object}
+ */
+export const dynamicSkinOutcrop = {
+	name: "动皮露头",
+	intro: "开启后动态皮肤使用「露头样式」所选的样式；未选择露头样式时使用十周年样式",
+	init: false,
+	update: onDynamicSkinOutcropUpdate,
+};
+
 export const dynamicSkinZoomCompat = {
 	name: "缩放兼容",
 	intro: "安装了「皮肤切换」扩展且动皮错位时打开；未安装该扩展请保持关闭",
@@ -205,6 +216,7 @@ export const appearanceConfigs = {
 	meanPrettify,
 	dynamicBackground,
 	dynamicSkin,
+	dynamicSkinOutcrop,
 	dynamicSkinZoomCompat,
 	killEffect,
 	actionText,

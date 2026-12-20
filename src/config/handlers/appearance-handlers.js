@@ -212,13 +212,12 @@ export function onDynamicBackgroundClick(value) {
  */
 export function onDynamicSkinOutcropUpdate() {
 	if (!window.decadeUI) return;
+	// 「动皮露头」是独立开关；「露头样式」只决定样式（未选择时用十周年样式）。
+	const toggled = !!lib.config.extension_十周年UI_dynamicSkinOutcrop;
 	const configured = lib.config.extension_十周年UI_outcropSkin;
-	const enable = configured && configured !== "off" ? configured : false;
+	const enable = toggled ? (configured && configured !== "off" ? configured : "shizhounian") : false;
 	decadeUI.config.dynamicSkinOutcrop = enable;
-	if (ui.arena) {
-		ui.arena.dataset.outcropSkin = configured || "off";
-		ui.arena.dataset.dynamicSkinOutcrop = enable || "off";
-	}
+	if (ui.arena) ui.arena.dataset.dynamicSkinOutcrop = toggled ? "on" : "off";
 	[...(game.players || []), ...(game.dead || [])].forEach(player => {
 		if (player.dynamic) {
 			player.dynamic.outcropMask = enable;

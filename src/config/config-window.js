@@ -287,6 +287,7 @@ function getConfigsByTab(tabId) {
 			{ key: "meanPrettify", name: "菜单美化", type: "toggle" },
 			{ key: "dynamicBackground", name: "动态背景", type: "select" },
 			{ key: "dynamicSkin", name: "动态皮肤", type: "toggle" },
+			{ key: "dynamicSkinOutcrop", name: "动皮露头", type: "toggle" },
 			{ key: "dynamicSkinZoomCompat", name: "缩放兼容", type: "toggle" },
 			{ key: "killEffect", name: "击杀特效", type: "toggle" },
 			{ key: "actionText", name: "角色互动大字", type: "toggle" },

@@ -158,9 +158,11 @@ export async function content(config) {
 		...config,
 		dynamicSkin: lib.config.extension_十周年UI_dynamicSkin ?? false,
 		newDecadeStyle: lib.config.extension_十周年UI_newDecadeStyle ?? "on",
+		// 「动皮露头」保持为独立开关；样式沿用「露头样式」，未选择时使用十周年样式。
 		dynamicSkinOutcrop: (() => {
+			if (!lib.config.extension_十周年UI_dynamicSkinOutcrop) return false;
 			const style = lib.config.extension_十周年UI_outcropSkin;
-			return style && style !== "off" ? style : false;
+			return style && style !== "off" ? style : "shizhounian";
 		})(),
 		rightLayout: lib.config.extension_十周年UI_rightLayout === "on",
 	};

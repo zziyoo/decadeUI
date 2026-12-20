@@ -119,7 +119,9 @@ function playerApplyDynamicSkin() {
 }
 function applyDynamicSlots(resume) {
 	const i = window.decadeUI;
-	if (!isDynamicSkinEnabled() || null === _status.mode) return void this.stopDynamic?.();
+	const qhly = typeof game.qhly_changeDynamicSkin === "function";
+	// 千幻聆音自行决定动皮，与十周年UI的「动态皮肤」开关无关（与旧版行为一致）。
+	if ((!qhly && !isDynamicSkinEnabled()) || null === _status.mode) return void this.stopDynamic?.();
 	if (this.classList.contains("out")) return void this.stopDynamic?.();
 	if (
 		((i.CUR_DYNAMIC ??= 0),
@@ -128,7 +130,6 @@ function applyDynamicSlots(resume) {
 	)
 		return;
 	const names = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
-	const qhly = typeof game.qhly_changeDynamicSkin === "function";
 	if (qhly) {
 		// 千幻决定选哪张皮（也可以选择静态皮）；只接管最终播放接口。
 		defineSharedEntries(this);
