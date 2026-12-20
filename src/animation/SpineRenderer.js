@@ -65,6 +65,9 @@ function isAnimationDebugEnabled(...kinds) {
   return kinds.flat().some(kind => kind && list.includes(kind));
 }
 
+// 各版本 spine 运行时脚本的加载 Promise（所有 SpineRenderer 实例共享，避免同一脚本被重复注入和执行）
+const spineRuntimeLoads = new Map();
+
 function toPlainRect(rect) {
   if (!rect) return null;
   return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height, x: rect.x, y: rect.y };
@@ -103,8 +106,9 @@ function normalizeSpineVersion(raw) {
   if (!raw || typeof raw !== 'string') return null;
   const v = raw.trim();
   if (v.indexOf('3.5') === 0) {
-    if (v <= '3.5.35') return '3.5.35';
-    return '3.6';
+    // 按数字比较补丁号（字符串比较会把 3.5.100 判成 <= 3.5.35）
+    const patch = parseInt((/^3\.5\.(\d+)/.exec(v) || [])[1] ?? '0', 10);
+    return patch <= 35 ? '3.5.35' : '3.6';
   }
   if (v.indexOf('3.6') === 0) return '3.6';
   if (v.indexOf('3.7') === 0) return '3.7';
@@ -152,17 +156,16 @@ async function readMobileSpineFile(url) {
   if (!globalThis.window?.cordova || typeof game?.readFile !== 'function') return null;
   try {
     const fileUrl = new URL(url, globalThis.location?.href);
-    console.log("[十周年UI调试] readMobileSpineFile: url=" + url, "resolved=" + fileUrl.href, "protocol=" + fileUrl.protocol);
     if (fileUrl.protocol !== 'file:') return null;
     const relPath = get.relativePath(fileUrl);
-    console.log("[十周年UI调试] readMobileSpineFile: relPath=" + relPath);
     const buffer = await game.promises.readFile(relPath);
-    console.log("[十周年UI调试] readMobileSpineFile: 读取成功, size=" + (buffer?.byteLength || buffer?.length || 0));
     if (buffer instanceof ArrayBuffer) return buffer;
     if (ArrayBuffer.isView(buffer)) {
       return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
     }
-  } catch (e) { console.log("[十周年UI调试] readMobileSpineFile: 异常=" + e.message, "url=" + url); }
+  } catch (e) {
+    if (isAnimationDebugEnabled()) console.warn('[SpineRenderer] readMobileSpineFile 失败:', e?.message || e, url);
+  }
   return null;
 }
 
@@ -801,7 +804,7 @@ class SpineRenderer {
         canvasOrContainer.appendChild(this.canvas);
       }
     }
-    this.canvas.className = (this.canvas.className || '') + ' spine-renderer';
+    this.canvas.classList.add('spine-renderer');
     // 记录原始父容器（用于 clearCanvasClip 恢复）
     this._canvasOriginalParent = this.canvas.parentElement;
 
@@ -1101,8 +1104,18 @@ class SpineRenderer {
       console.error(`[SpineRenderer] 版本 ${version} 无可用加载地址`);
       return Promise.resolve(false);
     }
-    console.log("[十周年UI调试] _loadSpineRuntime: version=" + version, "url=" + url);
+    // 单飞：多个渲染器同时请求同一版本时只注入一次脚本；失败后移除缓存以便重试
+    const pending = spineRuntimeLoads.get(version);
+    if (pending) return pending;
+    const loading = this._injectSpineRuntime(version, url).then((ok) => {
+      if (!ok) spineRuntimeLoads.delete(version);
+      return ok;
+    });
+    spineRuntimeLoads.set(version, loading);
+    return loading;
+  }
 
+  _injectSpineRuntime(version, url) {
     // 所有非 3.6 版本都需要先确保 3.6 已加载（用于 Matrix4 补丁：scale/rotate/concat 等）
     const needsBase36 = version !== '3.6';
     const basePromise = needsBase36 && !getSpineWebgl('3.6')
@@ -1111,7 +1124,16 @@ class SpineRenderer {
 
     return basePromise.then((baseOk) => {
       if (!baseOk) {
-        console.warn(`[SpineRenderer] 3.6 基础运行时加载失败，${version} 可能缺少 Matrix4 方法`);
+        // 缺少 Matrix4 的 scale/rotate/concat，继续加载只会在每帧渲染时抛 TypeError
+        console.error(`[SpineRenderer] 3.6 基础运行时加载失败，放弃加载 ${version}`);
+        return false;
+      }
+      // 等待基础运行时期间，运行时可能已被其他渲染器或扩展加载：不再重复执行脚本
+      ensureTlNamespace(version);
+      const existing = getSpineWebgl(version);
+      if (existing && existing.Shader && existing.PolygonBatcher) {
+        this._applyMatrix4Patches(version);
+        return true;
       }
       return new Promise((resolve) => {
         const script = document.createElement('script');
@@ -1126,11 +1148,13 @@ class SpineRenderer {
             resolve(true);
           } else {
             console.error(`[SpineRenderer] 版本 ${version} 加载后 webgl 不可用`);
+            script.remove();
             resolve(false);
           }
         };
         script.onerror = () => {
           console.error(`[SpineRenderer] 版本 ${version} 加载失败: ${url}`);
+          script.remove();
           resolve(false);
         };
         document.head.appendChild(script);
@@ -1285,16 +1309,8 @@ class SpineRenderer {
     const gl2 = this.canvas.getContext('webgl2', opts);
     this.gl = gl2 || this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
     if (!this.gl) {
-      // 诊断：检查当前页面有多少 WebGL 上下文
-      const canvases = document.querySelectorAll('canvas');
-      let webglCount = 0;
-      canvases.forEach(c => {
-        try {
-          const ctx = c.getContext('webgl2') || c.getContext('webgl');
-          if (ctx) webglCount++;
-        } catch (e) {}
-      });
-      console.error(`[SpineRenderer] WebGL 不可用（当前页面约 ${webglCount} 个 canvas，WebGL 上下文数量可能已达浏览器上限）`);
+      // 只统计 canvas 数量；不能对其他 canvas 调用 getContext，否则会把它们永久锁定为 WebGL，并可能挤掉已有上下文
+      console.error(`[SpineRenderer] WebGL 不可用（当前页面共 ${document.querySelectorAll('canvas').length} 个 canvas，WebGL 上下文数量可能已达浏览器上限）`);
       return;
     }
     if (gl2) gl2.isWebgl2 = true;
@@ -1946,13 +1962,11 @@ class SpineRenderer {
         if (node.meta?.fit === 'stretch' && node.meta.width !== undefined && node.meta.height !== undefined) {
           node._renderImageWidth = calcScale(node.meta.width, cr.width) * canvasScaleX * contScaleX;
           node._renderImageHeight = calcScale(node.meta.height, cr.height) * canvasScaleY * contScaleY;
-          console.log(`[ImageNode-stretch] cr=${JSON.stringify(cr)}, w=${JSON.stringify(node.meta.width)}, h=${JSON.stringify(node.meta.height)}, _rw=${node._renderImageWidth}, _rh=${node._renderImageHeight}, dpr=${effectiveDpr}, zoom=${this._frameZoom}, csx=${contScaleX}, csy=${contScaleY}`);
           renderScale = 1;
         } else {
           const sx = cr.width / natW * 1.2;
           const sy = cr.height / natH;
           renderScale = Math.max(sx, sy);
-          console.log(`[ImageNode-cover] cr=${JSON.stringify(cr)}, natW=${natW}, natH=${natH}, sx=${sx.toFixed(4)}, sy=${sy.toFixed(4)}, renderScale=${renderScale.toFixed(4)}, fit=${node.meta?.fit}`);
           node._renderImageWidth = null;
           node._renderImageHeight = null;
         }
@@ -2294,7 +2308,6 @@ class SpineRenderer {
         : 1;
       this._frameId = (this._frameId || 0) + 1;
       const _frameId = this._frameId;
-      const _renderStart = performance.now();
       const delta = timestamp - (this.frameTime ?? timestamp);
       this.frameTime = timestamp;
 
@@ -2427,13 +2440,7 @@ class SpineRenderer {
       }
 
       this.requestId = requestAnimationFrame(this.render.bind(this));
-      // 帧耗时统计（每120帧打印一次）
-      this._perfFrameCount = (this._perfFrameCount || 0) + 1;
-      this._perfTotalMs = (this._perfTotalMs || 0) + (performance.now() - _renderStart);
-      if (this._perfFrameCount >= 120) {
-        this._perfFrameCount = 0;
-        this._perfTotalMs = 0;
-      }
+      this._renderErrorCount = 0;
       // 重置 CSS transform 补偿（spine 已渲染到正确位置，不再需要视觉偏移）
       if (this._dragCompensateY) {
         this._dragCompensateY = 0;
@@ -2453,7 +2460,13 @@ class SpineRenderer {
       if (this._contextLost) {
         this._startContextRecoveryPolling();
       } else {
-        setTimeout(() => this.start(), 1000);
+        // 退避重试，连续失败超过 5 次后放弃，避免每秒重启并刷屏
+        const attempt = (this._renderErrorCount = (this._renderErrorCount || 0) + 1);
+        if (attempt <= 5) {
+          setTimeout(() => this.start(), 1000 * attempt);
+        } else {
+          console.error('[SpineRenderer] 连续渲染异常，已停止自动重试');
+        }
       }
     }
   }
@@ -2510,16 +2523,36 @@ class SpineRenderer {
     this._clipWrapper = null;
     // 恢复 canvas CSS
     this.canvas.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;will-change:transform;';
-    this.canvas.className = (this.canvas.className || '') + ' spine-renderer';
+    this.canvas.classList.add('spine-renderer');
     if (currentTransform) this.canvas.style.transform = currentTransform;
     this._canvasOriginalParent.appendChild(this.canvas);
     this.resized = false;
   }
 
+  /**
+   * 渲染抛出异常后恢复 GL / 批处理器状态，防止一个坏节点让后续每一帧都失败：
+   * - PolygonBatcher 停在 isDrawing=true，下一帧 begin() 会一直报 "already drawing"
+   * - 遮罩流程里 colorMask(false) 未还原，之后 clear() 不再生效
+   */
+  _resetGLStateAfterError(gl, components) {
+    const batcher = components?.batcher;
+    if (batcher?.isDrawing) {
+      try { batcher.end(); } catch (e) { batcher.isDrawing = false; }
+    }
+    try { components?.shader?.unbind?.(); } catch (e) {}
+    try {
+      gl.colorMask(true, true, true, true);
+      gl.stencilMask(0xFF);
+      gl.disable(gl.STENCIL_TEST);
+      gl.disable(gl.SCISSOR_TEST);
+    } catch (e) {}
+  }
+
   _renderNode(node, gl) {
+    let components = null;
     try {
       const version = node.version;
-      const components = this.spineComponents[version];
+      components = this.spineComponents[version];
       if (!components) {
         console.warn(`[SpineRenderer] _renderNode: 版本 ${version} 组件未找到`);
         return;
@@ -2575,13 +2608,6 @@ class SpineRenderer {
       skeletonRenderer.hideSlots = node.hideSlots;
       skeletonRenderer.disableMask = node.disableMask;
 
-      // 诊断：首次渲染时打印 WebGL blend 状态
-      if (!node._blendDiag) {
-        node._blendDiag = true;
-        const blend = gl.getParameter(gl.BLEND_SRC_RGB);
-        const blendDst = gl.getParameter(gl.BLEND_DST_RGB);
-      }
-
       skeletonRenderer.draw(batcher, node.skeleton);
       batcher.end();
       shader.unbind();
@@ -2598,6 +2624,8 @@ class SpineRenderer {
         gl.disable(gl.SCISSOR_TEST);
       }
     } catch (e) {
+      node._stencilActive = false;
+      this._resetGLStateAfterError(gl, components);
       // shaderSource TypeError 通常意味着 WebGL 上下文已丢失或被浏览器回收
       if (e instanceof TypeError && e.message && e.message.includes('shaderSource')) {
         console.error(`[SpineRenderer] WebGL shader 错误（上下文可能丢失）:`, e.message);
@@ -2619,11 +2647,6 @@ class SpineRenderer {
         if (!node._imgLogOnce) { node._imgLogOnce = true; console.warn('[ImageNode] 图片未就绪，跳过渲染'); }
         return;
       }
-      if (!node._imgLogOnce) {
-        node._imgLogOnce = true;
-        console.log(`[ImageNode] 首次渲染: src=${typeof node.src === 'string' ? node.src : 'Image'}, size=${node._naturalWidth}x${node._naturalHeight}, renderX=${node.renderX.toFixed(1)}, renderY=${node.renderY.toFixed(1)}, renderScale=${node.renderScale.toFixed(4)}, opacity=${node.renderOpacity.toFixed(3)}, visible=${node.visible}, _clippedOut=${node._clippedOut}, clip=${JSON.stringify(node.renderClip)}, maskType=${node.renderMaskType}`);
-      }
-
       // 每200帧打印一次状态（诊断白色问题）
       node._imgDiagFrame = (node._imgDiagFrame || 0) + 1;
       if (node._imgDiagFrame % 200 === 1) {
@@ -2632,23 +2655,24 @@ class SpineRenderer {
 
       // 获取或创建 WebGL 纹理
       let texture = this._imageTextures.get(node._image);
+      // 纹理是本次新建的（首次，或上下文丢失恢复后 Map 被清空）时必须重新上传，
+      // 不能只依赖 node._textureReady，否则恢复后 ImageNode 会一直是空白纹理
+      let freshTexture = false;
       if (!texture) {
         texture = gl.createTexture();
         this._imageTextures.set(node._image, texture);
+        freshTexture = true;
       }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture);
 
-      if (!node._textureReady) {
+      if (freshTexture || !node._textureReady) {
         // 用 canvas 中转确保 texImage2D 可靠上传
         const cv = document.createElement('canvas');
         cv.width = node._naturalWidth;
         cv.height = node._naturalHeight;
-        const ctx = cv.getContext('2d', { willReadFrequently: true });
+        const ctx = cv.getContext('2d');
         ctx.drawImage(node._image, 0, 0);
-        // 验证像素
-        const px = ctx.getImageData(Math.floor(cv.width / 2), Math.floor(cv.height / 2), 1, 1).data;
-        // console.log(`[ImageNode] 纹理上传: canvas ${cv.width}x${cv.height}, 中心像素=[${px[0]},${px[1]},${px[2]},${px[3]}]`);
 
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -2721,11 +2745,6 @@ class SpineRenderer {
       mvp[12] = 2 * cx / cW - 1;          // Translate X (中心 NDC)
       mvp[13] = 2 * cy / cH - 1;          // Translate Y (中心 NDC)
 
-      if (!node._imgMvpLogOnce) {
-        node._imgMvpLogOnce = true;
-        console.log(`[ImageNode-MVP] center=(${cx.toFixed(1)},${cy.toFixed(1)}), halfSize=(${halfW.toFixed(1)},${halfH.toFixed(1)}), scale=(${mvp[0].toFixed(4)},${mvp[5].toFixed(4)}), translate=(${mvp[12].toFixed(4)},${mvp[13].toFixed(4)}), canvas=${cW}x${cH}, imgNatural=${node._naturalWidth}x${node._naturalHeight}, _rw=${node._renderImageWidth}, _rh=${node._renderImageHeight}`);
-      }
-
       // 单位四边形顶点（NDC空间，shader通过MVP映射到正确位置）
       const vertices = new Float32Array([
         -1, -1, 0, 0,
@@ -2775,6 +2794,8 @@ class SpineRenderer {
         gl.disable(gl.SCISSOR_TEST);
       }
     } catch (e) {
+      node._stencilActive = false;
+      this._resetGLStateAfterError(gl, null);
       console.error('[SpineRenderer] ★★★ _renderImageNode 异常:', e?.message || e, '\n', e?.stack);
     }
   }
@@ -3284,11 +3305,23 @@ class SpineRenderer {
     this.spineComponents = {};
     this._pendingComponents = {};
     this._assetLoads.clear();
-    // 释放 ImageNode GPU 纹理
+    // 释放 ImageNode / 遮罩 使用的 GPU 资源
+    if (this._recoveryPollingId) {
+      clearInterval(this._recoveryPollingId);
+      this._recoveryPollingId = null;
+    }
     if (this.gl && !this.gl.isContextLost()) {
+      const gl = this.gl;
       for (const tex of this._imageTextures.values()) {
-        try { this.gl.deleteTexture(tex); } catch (e) {}
+        try { gl.deleteTexture(tex); } catch (e) {}
       }
+      // 注意：不调用 loseContext()。画布由调用方传入，可能被复用，
+      // 已丢失的上下文无法在同一 canvas 上重新创建。
+      try { if (this._maskTexture) gl.deleteTexture(this._maskTexture); } catch (e) {}
+      try { if (this._maskProgram) gl.deleteProgram(this._maskProgram); } catch (e) {}
+      try { if (this._maskQuadBuffer) gl.deleteBuffer(this._maskQuadBuffer); } catch (e) {}
+      try { if (this._imageProgram) gl.deleteProgram(this._imageProgram); } catch (e) {}
+      try { if (this._imageQuadBuffer) gl.deleteBuffer(this._imageQuadBuffer); } catch (e) {}
     }
     this.gl = null;
     this.loadedAssets = {};
