@@ -49,6 +49,16 @@ function applyFullscreenCanvasStyle(canvas, zIndex) {
 	const zoom = getDocumentZoom();
 	const transform = zoom !== 1 ? `matrix(${1 / zoom}, 0, 0, ${1 / zoom}, 0, 0)` : "";
 	const changed = canvas.style.transform !== transform || canvas.style.zIndex !== String(zIndex);
+	// 每帧都会调用：样式已经是目标值时不再重复写入（写 11 个 style 属性会触发不必要的样式重算）
+	if (
+		!changed &&
+		canvas.style.display === "block" &&
+		canvas.style.position === "fixed" &&
+		canvas.style.width === "100vw" &&
+		canvas.style.height === "100vh"
+	) {
+		return false;
+	}
 	Object.assign(canvas.style, {
 		display: "block",
 		position: "fixed",
@@ -625,13 +635,14 @@ class SharedAnimationPlayer {
 
 	startLayoutLoop() {
 		if (this.layoutFrame) return;
-		const tick = () => {
+		const step = () => {
 			this.layoutFrame = null;
 			this.syncCanvasStyle();
+			let canvasRect = null; // 每帧只读一次布局，避免每个全屏节点各查询一次
 			for (const record of this.records.values()) {
 				for (const node of record.nodes) {
 					if (!node.referNode && node._containerRect && node.container === this.fullscreenContainer) {
-						const canvasRect = this.canvas.getBoundingClientRect();
+						canvasRect ??= this.canvas.getBoundingClientRect();
 						// 被劫持时 canvasRect 是布局像素，与 canvasScaleX(dpr) 配合：
 						// renderX = 布局 × dpr = 物理像素，不需要乘 zoom。
 						node._containerRect = {
@@ -657,6 +668,16 @@ class SharedAnimationPlayer {
 				if (!entry.container._beforeRender) this.updateDomContainer(entry);
 			}
 			this.layoutFrame = requestAnimationFrame(tick);
+		};
+		// 外层兜底：任何异常都不能让 rAF 循环永久中断（否则所有 DOM 动画容器的布局同步都会停止）。
+		const tick = () => {
+			try {
+				step();
+			} catch (e) {
+				console.error("[SharedAnimationPlayer] 布局循环异常:", e);
+				this.layoutFrame = null;
+				if (this.domContainers.size || this.records.size) this.layoutFrame = requestAnimationFrame(tick);
+			}
 		};
 		this.layoutFrame = requestAnimationFrame(tick);
 	}

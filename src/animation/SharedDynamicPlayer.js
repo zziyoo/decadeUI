@@ -125,7 +125,12 @@ class SharedDynamicRenderer {
 	}
 
 	ensureUpperRenderer() {
-		if (this.upperRenderer) return this.upperRenderer;
+		if (this.upperRenderer) {
+			// 首次使用时 ui.arena 可能还不存在（画布挂在 body 上），或 arena 被重建：补挂到当前 arena
+			const canvas = this.upperRenderer.canvas;
+			if (ui.arena && canvas && canvas.parentNode !== ui.arena) this.mountUpperCanvas();
+			return this.upperRenderer;
+		}
 		const layer = dynamicCanvasLayers.player;
 		let canvas = document.getElementById(layer.canvasId);
 		if (!canvas) {
@@ -924,16 +929,31 @@ class SharedDynamicRenderer {
 
 	startLayoutLoop() {
 		if (this.layoutFrame != null) return;
-		const tick = () => {
+		const step = () => {
 			this.layoutFrame = null;
 			if (!this.activeStates.size) return;
 			this.syncUpperCanvasBounds();
 			for (const state of this.activeStates) {
-				// 预览和新角色可能先播放再挂载，只有曾经挂载的目标才会被回收。
-				if (state.wasConnected && !state.player.isConnected) this.destroyPlayerState(state);
-				else this.updatePlayerLayout(state);
+				// 单个玩家出错不能影响其他玩家，也不能让整个布局循环停掉。
+				try {
+					// 预览和新角色可能先播放再挂载，只有曾经挂载的目标才会被回收。
+					if (state.wasConnected && !state.player.isConnected) this.destroyPlayerState(state);
+					else this.updatePlayerLayout(state);
+				} catch (e) {
+					console.error("[SharedDynamicPlayer] 布局更新失败:", e);
+				}
 			}
 			if (this.activeStates.size) this.layoutFrame = requestAnimationFrame(tick);
+		};
+		// 外层兜底：任何异常都不能让 rAF 循环永久中断（否则所有动皮的位置和透明度同步都会停止）。
+		const tick = () => {
+			try {
+				step();
+			} catch (e) {
+				console.error("[SharedDynamicPlayer] 布局循环异常:", e);
+				this.layoutFrame = null;
+				if (this.activeStates.size) this.layoutFrame = requestAnimationFrame(tick);
+			}
 		};
 		this.layoutFrame = requestAnimationFrame(tick);
 	}

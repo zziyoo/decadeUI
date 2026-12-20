@@ -183,10 +183,21 @@ function setupGameAnimation(lib, game, ui, get, ai, _status) {
 
 		const groupedAssets = [[], [], [], []];
 		assetList.forEach(asset => groupedAssets[assetLoadStage[asset.name] ?? LOAD_IDLE].push(asset));
-		const preload = (assets, limit) => {
+		// 共享渲染器的资源缓存有上限（超限按加载顺序驱逐最旧的）。空闲预加载不能把缓存塞满，
+		// 否则最先预加载的关键资源（开局、扣血、出牌指示等）会被后面的资源挤掉，预加载也就白做了。
+		const isAssetBudgetExhausted = reserve => {
+			const renderer = animation.renderer;
+			if (!reserve || !renderer?._assetLoadOrder || !renderer._maxLoadedAssets) return false;
+			return renderer._assetLoadOrder.length >= renderer._maxLoadedAssets - reserve;
+		};
+		const preload = (assets, limit, reserve = 0) => {
 			const queue = [...assets];
 			const next = () => {
 				while (queue.length) {
+					if (isAssetBudgetExhausted(reserve)) {
+						queue.length = 0;
+						return;
+					}
 					const asset = queue.shift();
 					const player = asset.follow ? animation.cap : animation;
 					if (player.hasSpine(asset.name)) continue;
@@ -200,7 +211,8 @@ function setupGameAnimation(lib, game, ui, get, ai, _status) {
 		preload(groupedAssets[LOAD_NOW], 2);
 		lib.arenaReady.push(() => {
 			setTimeout(() => preload(groupedAssets[LOAD_ARENA_READY], 2), 500);
-			const loadIdle = () => preload([...groupedAssets[LOAD_IDLE], ...groupedAssets[LOAD_IDLE_WITH_CAP]], 2);
+			// 预留 8 个缓存位给运行时按需加载的资源
+			const loadIdle = () => preload([...groupedAssets[LOAD_IDLE], ...groupedAssets[LOAD_IDLE_WITH_CAP]], 2, 8);
 			window.requestIdleCallback ? requestIdleCallback(loadIdle, { timeout: 8000 }) : setTimeout(loadIdle, 3000);
 		});
 		initSkillAnimations(animation);
