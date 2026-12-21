@@ -4,6 +4,7 @@
  * @module config/handlers/appearance-handlers
  */
 import { lib, game, ui, _status } from "noname";
+import { saveDynamicSkinPreference } from "../dynamicSkinPreference.js";
 import { UI_ANIMATION } from "../../constants.js";
 import { applyDynamicBackgroundConfig } from "../../animation/backgroundAnimation.js";
 import { refreshSharedDynamicZoomCompatibility } from "../../animation/SharedDynamicPlayer.js";
@@ -186,15 +187,13 @@ export function onMeanPrettifyClick(bool) {
  * @param {boolean} value - 是否开启
  */
 export function onDynamicSkinClick(value) {
-	game.saveConfig("extension_十周年UI_dynamicSkin", value);
-	lib.config.dynamicSkin = value;
+	saveDynamicSkinPreference(value);
 	if (window.decadeUI) {
 		decadeUI.config.dynamicSkin = !!value;
 		const players = [...new Set([...(game.players || []), ...(game.dead || [])].filter(Boolean))];
 		if (value) players.forEach(player => player._decadeUIApplyDynamicSkin?.());
 		else players.forEach(player => player.stopDynamic?.());
 	}
-	game.saveConfig("dynamicSkin", value);
 }
 
 export function onDynamicSkinZoomCompatClick(enabled) {

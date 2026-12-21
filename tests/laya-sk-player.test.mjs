@@ -5,7 +5,7 @@ import test from "node:test";
 registerHooks({
 	resolve(name, context, next) {
 		if (name !== "noname") return next(name, context);
-		return { url: "data:text/javascript,export const lib={onresize:[]},game={documentZoom:1}", shortCircuit: true };
+		return { url: "data:text/javascript,export const lib={onresize:[]},game={documentZoom:1},_status={}", shortCircuit: true };
 	},
 });
 
@@ -16,11 +16,16 @@ async function fixture(t, { before, failOnce, onAni } = {}) {
 	const stage = { size: t.mock.fn(), addChild: t.mock.fn() };
 	const config = { isAlpha: false, isAntialias: false };
 	const runtime = { Browser: { clientWidth: 800, clientHeight: 600 }, Config: config, Render: {}, init: t.mock.fn(() => { runtime.stage = stage; runtime.Render.canvas = canvas; }) };
+	let realm;
 	const host = { addEventListener(event, fn) { if (event === "resize") resize.push(fn); } };
 	const doc = {
-		body: {}, getElementById() { return null; },
+		body: { appendChild() {} }, getElementById() { return null; },
 		querySelector(selector) { return scripts.find(s => selector.includes(s.src)); },
-		createElement() {
+		createElement(tag) {
+			if (tag === "iframe") {
+				realm = { document: { ...doc } };
+				return { style: {}, setAttribute() {}, contentWindow: realm, remove() {} };
+			}
 			const script = new EventTarget();
 			Object.assign(script, { dataset: {}, remove() { const i = scripts.indexOf(script); if (i >= 0) scripts.splice(i, 1); } });
 			return script;
@@ -37,8 +42,8 @@ async function fixture(t, { before, failOnce, onAni } = {}) {
 						script.dispatchEvent(new Event("error"));
 						return;
 					}
-					if (kind === "core") Object.assign(host, { Laya: runtime, Config: config });
-					else { runtime.Templet = class {}; onAni?.(host); }
+					if (kind === "core") Object.assign(realm, { Laya: runtime, Config: config });
+					else { runtime.Templet = class {}; onAni?.(realm); }
 					script.onload?.();
 					script.dispatchEvent(new Event("load"));
 				});
@@ -49,7 +54,7 @@ async function fixture(t, { before, failOnce, onAni } = {}) {
 	globalThis.window = host;
 	globalThis.document = doc;
 	const { LayaSkPlayer } = await import(`../src/animation/LayaSkPlayer.js?test=${++suite}`);
-	return { player: new LayaSkPlayer(), LayaSkPlayer, host, requests, resize, canvas, stage, config, runtime };
+	return { player: new LayaSkPlayer(), LayaSkPlayer, host, get realm() { return realm; }, requests, resize, canvas, stage, config, runtime };
 }
 
 test("a foreign stage, canvas and configuration remain untouched even on an explicit resize", async t => {
@@ -113,4 +118,21 @@ test("late resize after a global stage replacement does not operate on the new s
 	env.resize[0]();
 	await assert.rejects(env.player.init(), /Laya/);
 	assert.equal(foreign.size.mock.callCount(), 0);
+});
+
+test("SK scripts must not replace globals or use the game’s storage", async t => {
+	const env = await fixture(t, { before(win) {
+		win.stage = { foreign: true };
+		win.localStorage = { laya: "keep" };
+	} });
+	const { player, host } = env;
+	const ready = player.init();
+	const foreign = { Laya: {}, Config: {} };
+	Object.assign(host, foreign);
+	await ready;
+	assert.equal(host.Laya, foreign.Laya);
+	assert.equal(host.Config, foreign.Config);
+	assert.equal(host.stage.foreign, true);
+	assert.equal(host.localStorage.laya, "keep");
+	assert.notEqual(env.realm.localStorage, host.localStorage);
 });

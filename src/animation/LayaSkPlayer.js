@@ -1,8 +1,11 @@
-import { lib, game } from "noname";
+import { lib, game, _status } from "noname";
 import { dynamicCanvasLayers } from "./containerConfig.js";
 
 let loadPromise = null;
+let runtimeFrame = null;
 let loadedCore = null;
+const pauseHolders = new Set();
+const SK_TIMEOUT = 30000;
 let ownedContext = null;
 let sharedPlayer = null;
 let skHandleId = 0;
@@ -13,16 +16,16 @@ function extensionBasePath() {
 
 // Only the single flight below may inject these scripts. A failed load must
 // not leave a dead script node that a later attempt waits on indefinitely.
-function loadScript(url) {
+function loadScript(doc, url) {
 	return new Promise((resolve, reject) => {
-		const script = document.createElement("script");
+		const script = doc.createElement("script");
 		script.src = url;
 		script.onload = () => resolve();
 		script.onerror = () => {
 			script.remove();
 			reject(new Error(`无法加载 Laya 脚本：${url}`));
 		};
-		document.head.appendChild(script);
+		doc.head.appendChild(script);
 	});
 }
 
@@ -66,25 +69,44 @@ function hasConflictingCanvas() {
 }
 
 function ownsCurrentStage() {
-	return ownedContext && window.Laya === ownedContext.runtime && ownedContext.runtime.stage === ownedContext.stage;
+	return ownedContext && runtimeFrame?.contentWindow?.Laya === ownedContext.runtime && ownedContext.runtime.stage === ownedContext.stage;
+}
+
+// Laya 2.10 会改写 window.stage、viewport、body 以及同源的 localStorage.laya。
+// 在独立文档启动，存储探测只接触帧内临时数据。游戏页面只接收生成的画布。
+function createRuntimeFrame() {
+	const frame = document.createElement("iframe");
+	frame.setAttribute("aria-hidden", "true");
+	frame.tabIndex = -1;
+	frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none";
+	document.body.appendChild(frame);
+	try {
+		const values = new Map();
+		Object.defineProperty(frame.contentWindow, "localStorage", { value: {
+			getItem: key => values.get(key) ?? null,
+			setItem: (key, value) => values.set(key, String(value)),
+			removeItem: key => values.delete(key),
+			clear: () => values.clear(),
+		} });
+		return frame;
+	} catch (error) {
+		frame.remove();
+		throw error;
+	}
 }
 
 async function createContext() {
 	const base = extensionBasePath();
+	if (window.Laya != null || window.Config != null || hasConflictingCanvas()) throw conflict();
+	runtimeFrame ??= createRuntimeFrame();
+	const realm = runtimeFrame.contentWindow;
 	if (!loadedCore) {
-		// The vendored core overwrites both globals on evaluation. Never load
-		// it on top of another extension, even if that extension has no stage yet.
-		if (window.Laya != null || window.Config != null || hasConflictingCanvas()) throw conflict();
-		await loadScript(`${base}src/libs/laya.core.min.js`);
-		if (!window.Laya?.init || !window.Laya.Config || window.Laya.Config !== window.Config) throw conflict();
-		loadedCore = window.Laya;
+		await loadScript(realm.document, base + "src/libs/laya.core.min.js");
+		if (!realm.Laya?.init || !realm.Laya.Config || realm.Laya.Config !== realm.Config) throw conflict();
+		loadedCore = realm.Laya;
 	}
-	function assertAvailable() {
-		if (window.Laya !== loadedCore || window.Config !== loadedCore.Config || loadedCore.stage || hasConflictingCanvas()) throw conflict();
-	}
-	assertAvailable();
-	if (!loadedCore.Templet) await loadScript(`${base}src/libs/laya.ani.min.js`);
-	assertAvailable();
+	if (!loadedCore.Templet) await loadScript(realm.document, base + "src/libs/laya.ani.min.js");
+	if (realm.Laya !== loadedCore || realm.Config !== loadedCore.Config || loadedCore.stage || hasConflictingCanvas()) throw conflict();
 	if (!loadedCore.Templet) throw new Error("Laya runtime loaded but Templet is unavailable");
 	const { Browser, Config, WebGL } = loadedCore;
 	Config.isAlpha = true;
@@ -99,6 +121,7 @@ async function createContext() {
 	canvas.style.pointerEvents = "none";
 	stage.scaleMode = "exactfit";
 	stage.bgColor = null;
+	document.body.appendChild(canvas);
 	ownedContext = { runtime: loadedCore, stage, canvas };
 	return ownedContext;
 }
@@ -106,6 +129,12 @@ async function createContext() {
 function ensureContext() {
 	if (ownedContext && !ownsCurrentStage()) return Promise.reject(conflict());
 	if (!loadPromise) loadPromise = createContext().catch(error => {
+		// 动画脚本网络失败可复用已加载的核心，其他半初始化状态重新建帧。
+		if (!loadedCore || loadedCore.stage || loadedCore.Templet) {
+			runtimeFrame?.remove();
+			runtimeFrame = null;
+			loadedCore = null;
+		}
 		loadPromise = null;
 		throw error;
 	});
@@ -144,9 +173,40 @@ class LayaSkInstance {
 		this.armature = null;
 		this.templet = options.templet || new this.runtime.Templet();
 		this.ready = new Promise(resolve => (this._resolveReady = resolve));
-		this._bindEvents();
-		if (options.pause) game.pause2?.();
-		this.templet.loadAni(this.path);
+		// 缓存命中时 loadAni 可能同步发出完成或错误事件，先登记以免销毁后重新插入。
+		player.records.set(this.id, this);
+		try {
+			this._bindEvents();
+			if (!options.templet) this._guardParsing();
+			this._acquirePause();
+			this._watch("加载");
+			this.templet.loadAni(this.path);
+		} catch (error) {
+			this._onLoadError(error);
+		}
+	}
+
+	// 随附 Templet 的二进制解析和纹理解析分别在两个异步回调执行，
+	// 损坏的文件可能直接抛错而不发 ERROR。只包装本实例拥有的模板。
+	_guardParsing() {
+		const template = this.templet;
+		for (const key of ["onComplete", "_textureComplete"]) {
+			const parse = template[key];
+			if (typeof parse !== "function") continue;
+			template[key] = (...args) => {
+				if (this.destroyed) return;
+				try {
+					return parse.apply(template, args);
+				} catch (error) {
+					this._onLoadError(error);
+				}
+			};
+		}
+	}
+
+	_watch(phase, timeout = SK_TIMEOUT) {
+		clearTimeout(this._watchdog);
+		this._watchdog = setTimeout(() => this._onLoadError(new Error("SK " + phase + "超时")), timeout);
 	}
 
 	_bindEvents() {
@@ -157,15 +217,15 @@ class LayaSkInstance {
 
 	_offEvents() {
 		const { Event } = this.runtime;
-		this.templet?.off(Event.COMPLETE, this, this._onLoadComplete);
-		this.templet?.off(Event.ERROR, this, this._onLoadError);
+		this.templet?.off?.(Event.COMPLETE, this, this._onLoadComplete);
+		this.templet?.off?.(Event.ERROR, this, this._onLoadError);
 		this._offStopped();
 	}
 
 	_offStopped() {
 		const { Event } = this.runtime;
-		this.armature?.off(Event.STOPPED, this, this._onStopped);
-		this.armature?.off(Event.STOPPED, this, this.end);
+		this.armature?.off?.(Event.STOPPED, this, this._onStopped);
+		this.armature?.off?.(Event.STOPPED, this, this.end);
 	}
 
 	/** 调用外部回调；回调抛错只记录，不能打断实例清理、ready 完成和对局恢复。 */
@@ -177,56 +237,54 @@ class LayaSkInstance {
 		}
 	}
 
-	/** 解除 options.pause 带来的对局暂停，且只解除一次。 */
+	_acquirePause() {
+		if (!this.options.pause || _status.connectMode || !game.pause2) return;
+		if (!pauseHolders.size) {
+			if (_status.paused2) return; // 菜单或其他扩展已暂停，本播放器无权恢复
+			game.pause2();
+		}
+		pauseHolders.add(this);
+	}
+
 	_releasePause() {
-		if (!this.options.pause || this._pauseReleased) return;
-		this._pauseReleased = true;
-		game.resume2?.();
+		if (pauseHolders.delete(this) && !pauseHolders.size) game.resume2?.();
 	}
 
 	_onLoadError(error) {
-		console.error("[LayaSkPlayer] loadAni failed:", this.path, error);
+		if (this.destroyed || this._failing) return;
+		this._failing = true;
+		console.error("[LayaSkPlayer] SK 加载或播放失败:", this.path, error);
 		try {
 			this._safeCall("onError", error);
 		} finally {
-			try {
-				this.end();
-			} finally {
-				this._resolveReady?.(null);
-			}
+			this.end();
 		}
 	}
 
 	_onLoadComplete() {
-		if (this.destroyed || !this.templet) return;
+		if (this.destroyed || this.armature) return;
+		clearTimeout(this._watchdog);
 		try {
-			this.armature = this.templet.buildArmature(1);
-		} catch (error) {
 			try {
+				this.armature = this.templet.buildArmature(1);
+			} catch {
 				this.armature = this.templet.buildArmature(0);
-			} catch (innerError) {
-				console.error("[LayaSkPlayer] buildArmature failed:", this.path, innerError || error);
-				try {
-					this._safeCall("onError", innerError || error);
-				} finally {
-					try {
-						this.end();
-					} finally {
-						this._resolveReady?.(null);
-					}
-				}
-				return;
 			}
+			if (!this.armature) throw new Error("SK 未创建骨骼");
+			this.setScale(this.scale);
+			this.setSpeed(this.speed);
+			this.setAlpha(this.alpha);
+			this.updatePosition();
+			this.stage.addChild(this.armature);
+			this._safeCall("onReady", this.armature, this);
+			if (this.destroyed) return;
+			if (this.initPlay) this.play(this.options.action, this.loop);
+			if (this.destroyed) return;
+			if (this.followed) this.startPositionUpdate();
+			this._resolveReady(this);
+		} catch (error) {
+			this._onLoadError(error);
 		}
-		this.setScale(this.scale);
-		this.setSpeed(this.speed);
-		this.setAlpha(this.alpha);
-		this.updatePosition();
-		this._safeCall("onReady", this.armature, this);
-		this._resolveReady?.(this);
-		if (this.initPlay) this.play(this.options.action, this.loop);
-		if (this.followed) this.startPositionUpdate();
-		this.stage.addChild(this.armature);
 	}
 
 	getActions() {
@@ -244,45 +302,54 @@ class LayaSkInstance {
 	play(action = this.options.action, loop = this.loop) {
 		if (!this.armature) return this;
 		this.loop = !!loop;
-		if (action !== undefined && action !== null && action !== "") {
-			this._offStopped();
-			const resolvedAction = typeof action === "string" && /^\d+$/.test(action) ? Number(action) : action;
-			this._safeCall("onPlay", this.armature, this);
-			this.armature.play(resolvedAction, this.loop);
-			// 指定动作不参与序列轮播。keepOnly 保留结束帧，直到调用者切换或清除。
-			if (!this.loop && !this.keepOnly) this.armature.once(this.runtime.Event.STOPPED, this, this.end);
-			return this;
-		}
-		this.playNext();
-		return this;
+		if (action === undefined || action === null || action === "") return this.playNext();
+		const value = typeof action === "string" && /^\d+$/.test(action) ? Number(action) : action;
+		return this._playAction(value, false);
 	}
 
 	playNext() {
 		if (!this.armature) return this;
-		this._offStopped();
-		this.currentIndex++;
-		const aniNum = this.endIndex ?? this.armature.getAnimNum?.() ?? 0;
-		if (this.currentIndex >= aniNum) {
-			if (!this.loop) return this.end();
-			this.currentIndex = this.beginIndex;
+		return this._playAction(++this.currentIndex, true);
+	}
+
+	_playAction(action, sequence) {
+		try {
+			this._offStopped();
+			clearTimeout(this._watchdog);
+			const actions = this.getActions();
+			const index = typeof action === "string" ? actions.indexOf(action) : action;
+			const limit = this.endIndex ?? actions.length;
+			if (sequence && (!Number.isInteger(this.beginIndex) || this.beginIndex < 0 ||
+				!Number.isInteger(limit) || limit > actions.length || this.beginIndex >= limit)) {
+				throw new RangeError("SK 动作区间无效");
+			}
+			if (!Number.isInteger(index) || index < 0 || index >= actions.length) throw new RangeError("SK 动作不存在：" + action);
+			this._safeCall("onPlay", this.armature, this);
+			if (this.destroyed) return this;
+			const repeat = !sequence && this.loop;
+			if (!repeat) {
+				this.armature.once(this.runtime.Event.STOPPED, this, this._onStopped, [sequence ? limit : null]);
+				const duration = this.templet.getAniDuration?.(index) || 0;
+				const expected = this.speed > 0 ? duration / this.speed : 0;
+				this._watch("播放", Math.max(SK_TIMEOUT, expected * 2 + 5000));
+			}
+			this.armature.play(action, repeat);
+		} catch (error) {
+			this._onLoadError(error);
 		}
-		this._safeCall("onPlay", this.armature, this);
-		this.armature.play(this.currentIndex, false);
-		this.armature.once(this.runtime.Event.STOPPED, this, this._onStopped, [aniNum]);
 		return this;
 	}
 
-	_onStopped(aniNum) {
+	_onStopped(limit) {
 		if (this.destroyed) return;
-		const total = aniNum ?? this.armature?.getAnimNum?.() ?? 0;
-		if (!this.loop && !this.keepOnly && this.currentIndex + 1 >= total) {
-			this.end();
-		} else if (this.currentIndex + 1 < total) {
-			this.playNext();
-		} else if (!this.keepOnly) {
+		clearTimeout(this._watchdog);
+		if (limit != null && this.currentIndex + 1 < limit) return this.playNext();
+		if (limit != null && this.loop) {
 			this.currentIndex = this.beginIndex - 1;
-			this.playNext();
+			return this.playNext();
 		}
+		if (this.keepOnly) this._releasePause();
+		else this.end();
 	}
 
 	startPositionUpdate() {
@@ -386,11 +453,17 @@ class LayaSkInstance {
 	destroy() {
 		if (this.destroyed) return this;
 		this.destroyed = true;
+		clearTimeout(this._watchdog);
 		// 未经 end() 直接销毁时也要解除暂停（end() 自己会在 onEnd 之后解除）
 		if (!this.completed) this._releasePause();
 		this._resolveReady?.(null);
-		this.stopPositionUpdate();
-		this._offEvents();
+		this.player.records.delete(this.id);
+		try {
+			this.stopPositionUpdate();
+			this._offEvents();
+		} catch (error) {
+			console.warn("[LayaSkPlayer] 解绑事件失败", error);
+		}
 		try {
 			this.armature?.stop?.();
 			this.armature?.removeSelf?.();
@@ -406,7 +479,6 @@ class LayaSkInstance {
 		}
 		this.armature = null;
 		this.templet = null;
-		this.player.records.delete(this.id);
 		return this;
 	}
 }
@@ -454,9 +526,7 @@ class LayaSkPlayer {
 
 	async playSkel(path, options = {}) {
 		await this.init();
-		const instance = new LayaSkInstance(this, path, options);
-		this.records.set(instance.id, instance);
-		return instance;
+		return new LayaSkInstance(this, path, options);
 	}
 
 	clearSkel(instance) {

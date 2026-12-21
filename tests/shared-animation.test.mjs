@@ -31,6 +31,7 @@ class HTMLElement {
 }
 class WebGL2RenderingContext { isContextLost() { return false; } }
 class HTMLCanvasElement extends HTMLElement {
+	classList = { add() {} };
 	clientWidth = 1280;
 	clientHeight = 720;
 	getContext() { return new WebGL2RenderingContext(); }
@@ -313,5 +314,41 @@ test("普通全屏特效的数字坐标是物理像素，未设置的轴保持�
 		assert.equal(node.renderY, 720);
 	} finally {
 		decadeUI.stopSpine(handle);
+	}
+});
+
+test("判定结果先于卡牌资源到达时只播放结果，不补播循环动画", async t => {
+	const { tryAddPlayerCardUseTag } = await import("../src/ui/card-utils.js");
+	const card = new HTMLElement("card");
+	const canvas = new HTMLCanvasElement();
+	card.appendChild(canvas);
+	card.querySelector = () => ({});
+	Object.assign(get, { suit() {}, number() {}, translation() { return ""; } });
+	let finish;
+	const actions = [];
+	const player = card._ap = {
+		canvas, _pendingCardLoads: new Map(), hasSpine: () => false, running: true,
+		loadSpine(_, type, done) { finish = done; },
+		playSpine(sprite) { actions.push(sprite.action); return { completed: false }; },
+		stopSpineAll() {},
+	};
+	ap.cap.animations.push(player);
+	t.after(() => ap.cap.animations.pop());
+	const event = {
+		name: "judge", judgestr: "闪电", result: { card: { clone: card }, judge: 1 },
+		addMessageHook(key, fn) { this[key] = fn; },
+	};
+	tryAddPlayerCardUseTag(card, {}, event, decadeUI);
+	event.judgeResult();
+	assert.deepEqual(actions, []);
+	finish();
+	assert.deepEqual(actions, ["play4"]);
+});
+
+test("卡牌特效映射指向随包提供的图集和骨骼文件", async () => {
+	const { cardEffectMap } = await import("../src/ui/card-utils.js");
+	for (const { key } of Object.values(cardEffectMap)) {
+		assert.ok(read("assets/animation/" + key + ".atlas").length);
+		assert.ok(readFileSync(file("assets/animation/" + key + ".skel")).length);
 	}
 });

@@ -3,6 +3,8 @@
  */
 import { lib, game, ui, get, ai, _status } from "noname";
 
+import { restoreDynamicSkinPreference } from "./config/dynamicSkinPreference.js";
+
 // 核心模块
 import { bootstrapExtension } from "./core/bootstrap.js";
 import { createDecadeUIObject } from "./core/decadeUI.js";
@@ -50,6 +52,9 @@ import { initSkills } from "./skills/index.js";
 import { createLbtnPlugin } from "../ui/lbtn/plugin.js";
 import { createSkillPlugin } from "../ui/skill/plugin.js";
 import { createCharacterPlugin } from "../ui/character/plugin.js";
+
+// 千幻 5.2.1T 第一次执行 precontent 时会强制打开两个动皮开关。
+const initialDynamicSkin = lib.config?.extension_十周年UI_dynamicSkin;
 
 /**
  * 完成核心初始化
@@ -150,6 +155,8 @@ export async function content(config) {
 	if (window.decadeUI) return;
 
 	if (!bootstrapExtension()) return;
+
+	restoreDynamicSkinPreference(initialDynamicSkin);
 
 	const decadeUI = createDecadeUIObject();
 	window.decadeUI = decadeUI;

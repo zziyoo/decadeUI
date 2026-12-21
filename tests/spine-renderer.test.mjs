@@ -29,6 +29,7 @@ class WebGL2RenderingContext {
   disable() {}
 }
 class HTMLCanvasElement {
+  classList = { add() {} };
   getContext() { return new WebGL2RenderingContext(); }
   addEventListener() {}
 }

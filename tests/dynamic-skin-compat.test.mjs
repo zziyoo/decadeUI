@@ -85,3 +85,39 @@ test('a replaced character resumes its own configured skin, never the previous c
   p.name1='replacement';decadeUI.dynamicSkin={replacement:{default:{name:'replacement-skin'}}};
   p.in(1);assert.equal(p.dynamic?.primary?.name,'replacement-skin');assert.equal(p.dynamic.deputy,null);
 });
+
+test('千幻首次安装写入默认值时保留用户已保存的总开关，兼容两种加载顺序', async t => {
+  const { restoreDynamicSkinPreference, saveDynamicSkinPreference } = await import('../src/config/dynamicSkinPreference.js');
+  const backup = lib.config;
+  t.after(() => { lib.config = backup; delete game.saveConfig; });
+  game.saveConfig = (key, value) => { lib.config[key] = value; };
+  const firstRun = () => Object.assign(lib.config, { qhly_currentViewSkin: 'xin', extension_十周年UI_dynamicSkin: true, dynamicSkin: true });
+  lib.config = { extension_十周年UI_dynamicSkin: false };
+  firstRun();
+  restoreDynamicSkinPreference(false);
+  assert.equal(lib.config.dynamicSkin, false);
+  assert.equal(lib.config.extension_十周年UI_dynamicSkin, false);
+  lib.config = {};
+  saveDynamicSkinPreference(false);
+  firstRun();
+  restoreDynamicSkinPreference(true);
+  assert.equal(lib.config.extension_十周年UI_dynamicSkin, false);
+  saveDynamicSkinPreference(true);
+  restoreDynamicSkinPreference(true);
+  assert.equal(lib.config.extension_十周年UI_dynamicSkin, true);
+  lib.config = {};
+  firstRun();
+  restoreDynamicSkinPreference(undefined);
+  assert.equal(lib.config.extension_十周年UI_dynamicSkin, true);
+});
+
+test('千幻 5.2.1T 对没有动皮目录的武将保持静态，不调用会报错的换肤函数', t => {
+  const p = new Player();
+  lib.extensionPack = { 千幻聆音: { version: '5.2.1T' } };
+  t.after(() => { delete lib.extensionPack; });
+  decadeUI.dynamicSkin = { first: {}, second: { test: { name: 'test' } } };
+  const calls = [];
+  game.qhly_changeDynamicSkin = (_, unused, name) => calls.push(name);
+  playerApplyDynamicSkin.call(p);
+  assert.deepEqual(calls, ['second']);
+});

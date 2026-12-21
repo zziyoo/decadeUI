@@ -40,7 +40,7 @@ class Element {
 Object.assign(globalThis, {
   window: globalThis, self: globalThis, HTMLElement: Element, Element,
   document: { body: new Element(), querySelector() {}, createElement: () => new Element() },
-  decadeUI: { config: {}, CUR_DYNAMIC: 0 }, innerWidth: 1000, innerHeight: 900,
+  decadeUI: { config: { dynamicSkin: true }, CUR_DYNAMIC: 0 }, innerWidth: 1000, innerHeight: 900,
   getComputedStyle: () => ({ zoom: String(game.documentZoom || 1), opacity: '1' }),
   requestAnimationFrame(callback) { frames.set(frameId, callback); return frameId++; },
   cancelAnimationFrame(id) { frames.delete(id); },
@@ -193,4 +193,102 @@ test('动皮和动态背景分别读取预乘标记与透明度，不把 alpha:f
     assert.deepEqual([properties(avatar1.spineNodes[0]), properties(background1.spineNodes[0])], expected);
     player.stopDynamic();
   }
+});
+
+test('主将加载失败只回滚主将，最终失败释放容器和名额', async t => {
+  const p = createPlayer();
+  t.mock.method(shared.upperRenderer, 'loadSpineAssets', async name => name.endsWith('/ok'));
+  p.playDynamic('missing');
+  p.playDynamic('ok', true);
+  await flush();
+  assert.equal(p.dynamic.primary, null);
+  assert.equal(p.dynamic.deputy.name, 'ok');
+  assert.equal(p.classList.contains('d-skin'), false);
+  p.playDynamic('missing', true);
+  await flush();
+  assert.equal(p.dynamic, null);
+  assert.deepEqual([decadeUI.CUR_DYNAMIC, shared.activeStates.size, frames.size], [0, 0, 0]);
+});
+
+test('旧皮肤加载失败不清除新皮肤，背景失败不影响主体', async t => {
+  const pending = Promise.withResolvers();
+  t.mock.method(shared.upperRenderer, 'loadSpineAssets', name =>
+    name.endsWith('/old') ? pending.promise : Promise.resolve(!name.endsWith('/missing')));
+  const p = createPlayer();
+  p.playDynamic('old');
+  p.playDynamic({ name: 'new', beijing: { name: 'missing' } });
+  await flush();
+  pending.resolve(false);
+  await flush();
+  assert.equal(p.dynamic.primary.name, 'new');
+  assert.equal(shared.playerStates.get(p).records.primary.nodes.length, 1);
+});
+
+test('动作初始化失败时主体、背景和悬浮节点都释放引用', async t => {
+  const r = shared.upperRenderer, nodes = [];
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(r, 'createSpineNode', async () => {
+    const node = new SpineNode({}, null, {}, {});
+    nodes.push(node);
+    return node;
+  });
+  t.mock.method(r, '_setupAnimation', () => { throw Error('Animation not found'); });
+  const p = createPlayer();
+  p.playDynamic({ name: 'bad', beijing: { name: 'bg' } });
+  shared.playDynamic('floating');
+  await flush();
+  assert.equal(nodes.length, 3);
+  assert.ok(nodes.every(n => n.destroyed));
+  assert.equal(p.dynamic, null);
+  assert.equal(r.containers.length, 0);
+});
+
+test('唯一角色重新可见时唤醒渲染，后续布局不重复启动', async t => {
+  const p = createPlayer();
+  p.playDynamic('hero');
+  await flush();
+  p.offsetParent = null;
+  tick();
+  const start = t.mock.method(shared.upperRenderer, 'start');
+  p.offsetParent = document.body;
+  tick();
+  tick();
+  assert.equal(start.mock.callCount(), 1);
+});
+
+test('关闭动皮后直接调用玩家播放接口也无效，独立预览仍可用', t => {
+  decadeUI.config.dynamicSkin = false;
+  t.after(() => { decadeUI.config.dynamicSkin = true; });
+  const p = createPlayer();
+  p.playDynamic('hero');
+  assert.ok(!p.dynamic);
+  assert.equal(shared.playDynamicTo(p, 'hero'), null);
+  assert.equal(decadeUI.CUR_DYNAMIC, 0);
+  const preview = shared.playDynamicTo(new Element(), 'preview');
+  assert.ok(preview);
+  preview.stop();
+});
+
+test('换肤选择器按主副将过滤暗将，包括首选玩家', async t => {
+  const { get } = await import('noname');
+  const { setupDecadeAnimationTools } = await import('../src/skins/decadeAnimationTools.js');
+  get.translation = name => name;
+  const p = createPlayer();
+  Object.assign(p, { name1: 'hidden', name2: 'shown' });
+  p.classList.add('unseen');
+  decadeUI.dynamicSkin = { hidden: { one: {} }, shown: { two: {} } };
+  const buttons = [];
+  t.mock.method(document, 'createElement', tag => {
+    const el = Object.assign(new Element(), { dataset: {}, addEventListener() {} });
+    if (tag === 'button') buttons.push(el);
+    return el;
+  });
+  const tools = setupDecadeAnimationTools();
+  t.after(() => { tools.closeSelector(); delete decadeUI.dynamicSkin; });
+  tools.openSelector(p);
+  assert.deepEqual(buttons.map(b => b.dataset.character).filter(Boolean), ['shown']);
+  buttons.length = 0;
+  p.classList.add('unseen2');
+  tools.openSelector(p);
+  assert.deepEqual(buttons.map(b => b.dataset.character).filter(Boolean), []);
 });

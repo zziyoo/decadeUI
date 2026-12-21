@@ -56,7 +56,7 @@ export const cardEffectMap = {
 	nanman: { key: "effect_nanmanruqin", opts: { scale: 0.45 } },
 	wanjian: { key: "effect_wanjianqifa", opts: { scale: 0.78 } },
 	wugu: { key: "effect_wugufengdeng", opts: { y: [10, 0.5] } },
-	taoyuan: { key: "SF_kapai_eff_taoyuanjieyi", opts: { y: [10, 0.5] } },
+	taoyuan: { key: "effect_taoyuanjieyi", opts: { y: [10, 0.5] } },
 	shunshou: { key: "effect_shunshouqianyang" },
 	huogong: { key: "effect_huogong", opts: { x: [8, 0.5], scale: 0.5 } },
 	guohe: { key: "effect_guohechaiqiao", opts: { y: [10, 0.5] } },
@@ -126,7 +126,6 @@ function handleJudgeTag(card, event, decadeUI) {
 	event.addMessageHook?.("judgeResult", function () {
 		const evt = this;
 		const resultCard = evt.result.card.clone;
-		const apcard = evt.apcard;
 
 		let tagNode = resultCard.querySelector(".used-info");
 		if (!tagNode) {
@@ -164,19 +163,15 @@ function handleJudgeTag(card, event, decadeUI) {
 			tagText = "判定失效";
 		}
 
-		if (apcard?._ap) apcard._ap.stopSpineAll();
-
-		if (apcard?._ap && apcard === resultCard) {
-			apcard._ap.playSpine({ name: "effect_panding", action });
-		} else {
-			decadeUI.animation?.cap?.playSpineTo?.(resultCard, { name: "effect_panding", action });
-		}
+		// 结果可能先于骨骼加载返回。撤销这次循环请求，再让对象池排队播放结果。
+		if (pending) decadeUI.animation.stopSpine(pending);
+		decadeUI.animation?.cap?.playSpineTo?.(resultCard, { name: "effect_panding", action });
 
 		evt.apcard = undefined;
 		tagNode.innerHTML = (get.translation(evt.judgestr) || "") + tagText;
 	});
 
-	decadeUI.animation?.cap?.playSpineTo?.(card, { name: "effect_panding", action: "play", loop: true });
+	const pending = decadeUI.animation?.cap?.playSpineTo?.(card, { name: "effect_panding", action: "play", loop: true });
 	event.apcard = card;
 
 	return initialText;

@@ -1,10 +1,7 @@
 import { lib, game, _status } from "noname";
 import "../../animation/utils.js";
-import { getSharedDynamicRenderer } from "../../animation/SharedDynamicPlayer.js";
+import { canPlayDynamic, getSharedDynamicRenderer, isDynamicSkinEnabled } from "../../animation/SharedDynamicPlayer.js";
 import { applyGroupCapImage } from "../../../ui/character/skins/shousha.js";
-function isDynamicSkinEnabled() {
-	return !0 === window.decadeUI?.config?.dynamicSkin || "on" === window.decadeUI?.config?.dynamicSkin;
-}
 function isExternalPath(path) {
 	return /^(?:https?:|file:|data:|blob:|\/)/i.test(path);
 }
@@ -54,6 +51,7 @@ function normalizeLegacyDynamicSkin(skin, ignoreClip) {
 	return data;
 }
 function playerPlayDynamic(sprite, isDeputy, outcropMask, ignoreClip) {
+	if (!canPlayDynamic(this)) return;
 	if (sprite === undefined) return console.error("playDynamic: 参数1不能为空");
 	isDeputy = isDeputy === true;
 	const skin = normalizeLegacyDynamicSkin(sprite, ignoreClip);
@@ -140,7 +138,13 @@ function applyDynamicSlots(resume) {
 	names.forEach((name, a) => {
 		const previous = resume?.[a];
 		if (!name || (resume && !previous)) return;
-		if (qhly) return game.qhly_changeDynamicSkin(this, undefined, name, a === 1, true);
+		if (qhly) {
+			// 5.2.1T 仅从十周年目录读取配置，缺省时会把每位静态武将报为错误。
+			if (lib.extensionPack?.千幻聆音?.version === "5.2.1T" && !pickDynamicSkinName(i.dynamicSkin?.[name])) {
+				return this.stopDynamic?.(a === 0, a === 1);
+			}
+			return game.qhly_changeDynamicSkin(this, undefined, name, a === 1, true);
+		}
 		// 使用播放前的配置，不能再次给已经偏移过的双将坐标叠加偏移。
 		if (previous?.name === name && previous.sprite) return this.playDynamic(previous.sprite, a === 1, previous.outcropMask);
 		const r = i.dynamicSkin?.[name];
@@ -212,6 +216,17 @@ function setupDynamicSkinOutHook() {
 		// DynamicPlayer/AnimationPlayer 并用固定 runtime 解析新版 atlas。
 		lib.qhly_playdynamic = playerPlayDynamic;
 		lib.qhly_stopdynamic = playerStopDynamic;
+		// 千幻 5.2.1T 在调用 playDynamic 后会直接操作 dynamic 和 $dynamicWrap。
+		// 关闭时在它开始换肤前返回，避免对未创建的槽位继续写入背景。
+		const changeSkin = game.qhly_changeDynamicSkin;
+		if (typeof changeSkin === "function" && !changeSkin._decadeGuarded) {
+			const guarded = function (target, ...args) {
+				if (!isDynamicSkinEnabled() && (typeof target === "string" || !canPlayDynamic(target))) return;
+				return changeSkin.call(this, target, ...args);
+			};
+			guarded._decadeGuarded = true;
+			game.qhly_changeDynamicSkin = guarded;
+		}
 		defineSharedEntries(lib.element.player);
 		for (const player of game.players || []) {
 			const oldDynamic = player.dynamic;
@@ -228,6 +243,11 @@ function setupDynamicSkinOutHook() {
 					console.warn("[十周年UI] 停止千幻旧动皮播放器失败", error);
 				}
 				player.dynamic = null;
+				if (!isDynamicSkinEnabled()) {
+					player.classList.remove("d-skin", "d-skin2");
+					player.$dynamicWrap?.remove();
+					continue;
+				}
 				if (primary) playerPlayDynamic.call(player, primary.player || primary, false);
 				if (deputy) playerPlayDynamic.call(player, deputy.player || deputy, true);
 			}

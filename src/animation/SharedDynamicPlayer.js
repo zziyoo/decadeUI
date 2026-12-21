@@ -7,6 +7,22 @@ let sharedDynamicRenderer;
 let builtId = 0;
 let legacyDynamicId = 0;
 
+export function isDynamicSkinEnabled() {
+	const value = window.decadeUI?.config?.dynamicSkin;
+	return value === true || value === "on";
+}
+
+// 对局和独立的皮肤预览使用同一渲染器，只有场上角色受总开关约束。
+export function canPlayDynamic(target) {
+	return isDynamicSkinEnabled() || !(target?.classList?.contains("player") || game.players?.includes(target) || game.dead?.includes(target));
+}
+
+export function isDynamicSlotHidden(player, deputy) {
+	if (!player || player === game.me || (game.me && player._trueMe === game.me)) return false;
+	const key = deputy ? "unseen2" : "unseen";
+	return (player.isUnseen?.(deputy ? 1 : 0) || player.classList?.contains(key)) && !player.classList?.contains(key + "_show");
+}
+
 function isDynamicZoomCompatibilityEnabled() {
 	const value = lib.config.extension_十周年UI_dynamicSkinZoomCompat;
 	return value === true || value === "on";
@@ -327,6 +343,7 @@ class SharedDynamicRenderer {
 	}
 
 	play(player, sprite, isDeputy) {
+		if (!canPlayDynamic(player)) return null;
 		if (void 0 === sprite) {
 			console.error("playDynamic: 参数1不能为空");
 			return null;
@@ -357,14 +374,23 @@ class SharedDynamicRenderer {
 			handle: data,
 			nodes: [],
 			cancelled: false,
-			hidden: this.isSlotHidden(state, slot),
+			hidden: isDynamicSlotHidden(player, isDeputy),
 		};
 		data._decadeDynamicRecord = record;
 		state.records[slot] = record;
 		state.api[slot] = data;
 		this.updatePlayerLayout(state, true);
-		if (data.beijing) this.createBeijingNode(state, record, data.beijing);
-		this.createSpineNode(state, record, data);
+		const { renderer } = state;
+		if (data.beijing) {
+			const background = isDeputy ? state.background2 : state.background1;
+			this.loadLayer(renderer, background, record, cloneSprite(data.beijing), state, true);
+		}
+		this.loadLayer(renderer, isDeputy ? state.avatar2 : state.avatar1, record, data, state).then(ok => {
+			// 加载期间可能已换肤或停止。只回滚本次主体，背景失败不应撤下有效主体。
+			if (record.cancelled || state.records[slot] !== record) return;
+			if (!ok) return this.stopHandle(state, data);
+			this.emitLegacyRendererMessage({ id: state.legacyId, type: "loadFinish", sprite: data });
+		});
 		return data;
 	}
 
@@ -380,19 +406,16 @@ class SharedDynamicRenderer {
 		data.id = data.id ?? builtId++;
 		data.loop = data.loop ?? true;
 		const record = { slot: "floating", handle: data, nodes: [], cancelled: false };
-		this.createFloatingSpineNode(renderer, container, record, data);
-		return {
-			handle: data,
-			container,
-			stop: () => {
-				record.cancelled = true;
-				for (const node of record.nodes) {
-					container.removeChild(node);
-					node.destroy();
-				}
-				renderer.destroyContainer(container);
-			},
+		const stop = () => {
+			if (record.cancelled) return;
+			record.cancelled = true;
+			renderer.destroyContainer(container);
+			record.nodes.length = 0;
 		};
+		this.loadLayer(renderer, container, record, data).then(ok => {
+			if (!ok) stop();
+		});
+		return { handle: data, container, stop };
 	}
 
 	playDynamicTo(target, sprite, options = {}) {
@@ -410,136 +433,67 @@ class SharedDynamicRenderer {
 		};
 	}
 
-	async createFloatingSpineNode(renderer, container, record, sprite) {
-		const filename = this.resolveDynamicPath(sprite.name);
-		const skelType = (sprite.skelType || (sprite.json ? "json" : "skel")).toLowerCase();
-		const loaded = await renderer.loadSpineAssets(filename, skelType, sprite.version);
-		if (!loaded || record.cancelled) return;
-		const node = await renderer.createSpineNode(filename, { ...sprite, name: filename, skelType });
-		if (!node || record.cancelled) {
-			node?.destroy?.();
-			return;
+	// 节点从创建到挂载期间已占用纹理引用。若任何一步失败，必须在这里归还。
+	async loadLayer(renderer, container, record, sprite, state, background = false) {
+		let node;
+		try {
+			if (!sprite.name) return false;
+			const filename = this.resolveDynamicPath(sprite.name);
+			const skelType = (sprite.skelType || (sprite.json ? "json" : "skel")).toLowerCase();
+			const loaded = await renderer.loadSpineAssets(filename, skelType, sprite.version);
+			if (!loaded || record.cancelled) return false;
+			const meta = state ? {
+				name: filename,
+				action: sprite.action,
+				loop: sprite.loop ?? true,
+				loopCount: sprite.loopCount,
+				speed: sprite.speed ?? 1,
+				x: sprite.x,
+				y: sprite.y,
+				width: sprite.width,
+				height: sprite.height,
+				scale: sprite.scale,
+				angle: sprite.angle,
+				rotation: sprite.rotation,
+				mirror: sprite.mirror,
+				flipX: sprite.flipX ?? sprite.filpX,
+				flipY: sprite.flipY ?? sprite.filpY,
+				...getDynamicAlphaMeta(sprite),
+				hideSlots: sprite.hideSlots,
+				clipSlots: sprite.clipSlots,
+				disableMask: sprite.disableMask,
+				skelType,
+				version: sprite.version,
+			} : { ...sprite, name: filename, skelType };
+			node = await renderer.createSpineNode(filename, meta);
+			if (!node || record.cancelled) return false;
+			node._origMeta = { x: meta.x ?? [0, 0.5], y: meta.y ?? [0, 0.5], scale: meta.scale };
+			node._containerRect = { width: container._contentWidth, height: container._contentHeight };
+			if (state) {
+				node.flipX = !!meta.flipX || !!meta.mirror;
+				node.flipY = !!meta.flipY;
+				node.opacity = meta.opacity;
+				node.visible = !record.hidden;
+				node._containerRect = background ? { width: state.visibleRect.width, height: state.visibleRect.height } : { ...state.rect };
+				if (background) node._decadeDynamicLayer = "background";
+				this.syncDynamicNodeScale(node, state.dynamicZoomScale);
+			}
+			renderer._setupAnimation(node, meta);
+			if (state) this.setupLegacyIdleSequence(node, sprite, background);
+			container.addChild(node);
+			renderer.start();
+			record.nodes.push(node);
+			node = null; // 所有权交给 stopRecord 或悬浮容器
+			return true;
+		} catch (error) {
+			if (!record.cancelled) console.warn("[十周年UI] 动皮加载或动作初始化失败", sprite.name, error);
+			return false;
+		} finally {
+			if (node) {
+				node.container?.removeChild(node);
+				node.destroy();
+			}
 		}
-		node._origMeta = { x: sprite.x ?? [0, 0.5], y: sprite.y ?? [0, 0.5], scale: sprite.scale };
-		node._containerRect = { width: container.width, height: container.height };
-		renderer._setupAnimation(node, { ...sprite, name: filename, skelType });
-		container.addChild(node);
-		node._containerRect = { width: container._contentWidth, height: container._contentHeight };
-		record.nodes.push(node);
-		renderer.start();
-	}
-
-	async createSpineNode(state, record, sprite) {
-		const renderer = state.renderer;
-		const filename = this.resolveDynamicPath(sprite.name);
-		const skelType = (sprite.skelType || (sprite.json ? "json" : "skel")).toLowerCase();
-		const loaded = await renderer.loadSpineAssets(filename, skelType, sprite.version);
-		if (!loaded || record.cancelled) return;
-		const meta = {
-			name: filename,
-			action: sprite.action,
-			loop: sprite.loop ?? true,
-			loopCount: sprite.loopCount,
-			speed: sprite.speed ?? 1,
-			x: sprite.x,
-			y: sprite.y,
-			width: sprite.width,
-			height: sprite.height,
-			scale: sprite.scale,
-			angle: sprite.angle,
-			rotation: sprite.rotation,
-			mirror: sprite.mirror,
-			flipX: sprite.flipX ?? sprite.filpX,
-			flipY: sprite.flipY ?? sprite.filpY,
-			...getDynamicAlphaMeta(sprite),
-			hideSlots: sprite.hideSlots,
-			clipSlots: sprite.clipSlots,
-			disableMask: sprite.disableMask,
-			skelType,
-			version: sprite.version,
-		};
-		const node = await renderer.createSpineNode(filename, meta);
-		if (!node || record.cancelled) {
-			node?.destroy?.();
-			return;
-		}
-		node.flipX = !!meta.flipX || !!meta.mirror;
-		node.flipY = !!meta.flipY;
-		node.opacity = meta.opacity;
-		node.visible = record.hidden !== true;
-		node._origMeta = {
-			x: meta.x ?? [0, 0.5],
-			y: meta.y ?? [0, 0.5],
-			scale: meta.scale,
-		};
-		node._containerRect = { ...state.rect };
-		this.syncDynamicNodeScale(node, state.dynamicZoomScale);
-		renderer._setupAnimation(node, meta);
-		this.setupLegacyIdleSequence(node, sprite, false);
-		const container = record.slot === "deputy" ? state.avatar2 : state.avatar1;
-		container.addChild(node);
-		record.nodes.push(node);
-		renderer.start();
-		// 旧动态 Worker 在待机骨骼就绪后发送 loadFinish，皮肤切换据此
-		// 完成 StartPlay/playSkinEnd 生命周期握手。共享播放器已经直接创建
-		// 节点，但仍需发出同样的协议事件供外部扩展继续工作。
-		this.emitLegacyRendererMessage({ id: state.legacyId, type: "loadFinish", sprite: record.handle });
-	}
-
-	async createBeijingNode(state, record, sprite) {
-		const renderer = state.renderer;
-		const data = cloneSprite(sprite);
-		if (!data.name) return;
-		const filename = this.resolveDynamicPath(data.name);
-		const skelType = (data.skelType || (data.json ? "json" : "skel")).toLowerCase();
-		const loaded = await renderer.loadSpineAssets(filename, skelType, data.version);
-		if (!loaded || record.cancelled) return;
-		const meta = {
-			name: filename,
-			action: data.action,
-			loop: data.loop ?? true,
-			loopCount: data.loopCount,
-			speed: data.speed ?? 1,
-			x: data.x,
-			y: data.y,
-			width: data.width,
-			height: data.height,
-			scale: data.scale,
-			angle: data.angle,
-			rotation: data.rotation,
-			mirror: data.mirror,
-			flipX: data.flipX ?? data.filpX,
-			flipY: data.flipY ?? data.filpY,
-			...getDynamicAlphaMeta(data),
-			hideSlots: data.hideSlots,
-			clipSlots: data.clipSlots,
-			disableMask: data.disableMask,
-			skelType,
-			version: data.version,
-		};
-		const node = await renderer.createSpineNode(filename, meta);
-		if (!node || record.cancelled) {
-			node?.destroy?.();
-			return;
-		}
-		node.flipX = !!meta.flipX || !!meta.mirror;
-		node.flipY = !!meta.flipY;
-		node.opacity = meta.opacity;
-		node.visible = record.hidden !== true;
-		node._origMeta = {
-			x: meta.x ?? [0, 0.5],
-			y: meta.y ?? [0, 0.5],
-			scale: meta.scale,
-		};
-		node._containerRect = { width: state.visibleRect.width, height: state.visibleRect.height };
-		this.syncDynamicNodeScale(node, state.dynamicZoomScale);
-		renderer._setupAnimation(node, meta);
-		this.setupLegacyIdleSequence(node, data, true);
-		const container = record.slot === "deputy" ? state.background2 : state.background1;
-		container.addChild(node);
-		node._decadeDynamicLayer = "background";
-		record.nodes.push(node);
-		renderer.start();
 	}
 
 	async setBackground(state, background) {
@@ -802,6 +756,8 @@ class SharedDynamicRenderer {
 		let rect = anchor.getBoundingClientRect();
 		if (!rect.width && !rect.height) rect = player.getBoundingClientRect();
 		const visible = !!(rect.width && rect.height && player.offsetParent !== null);
+		// 无可见节点超过 30 帧后渲染器会休眠，布局循环负责在重新显示时唤醒。
+		if (visible && !root.visible) state.renderer.start();
 		root.setVisible(visible);
 		if (!visible) return;
 		const dynamicZoomScale = this.getDynamicZoomScale();
@@ -908,16 +864,9 @@ class SharedDynamicRenderer {
 		state.renderer.start();
 	}
 
-	isSlotHidden(state, slot) {
-		const player = state.player;
-		if (!player || player === game.me || (game.me && player._trueMe === game.me)) return false;
-		const classList = player.classList;
-		return slot === "deputy" ? classList.contains("unseen2") && !classList.contains("unseen2_show") : classList.contains("unseen") && !classList.contains("unseen_show");
-	}
-
 	updateHiddenSlots(state) {
-		const primaryHidden = !!state.records.primary && this.isSlotHidden(state, "primary");
-		const deputyHidden = !!state.records.deputy && this.isSlotHidden(state, "deputy");
+		const primaryHidden = !!state.records.primary && isDynamicSlotHidden(state.player, false);
+		const deputyHidden = !!state.records.deputy && isDynamicSlotHidden(state.player, true);
 		state.player?.classList?.toggle("decade-dynamic-primary-hidden", primaryHidden);
 		state.player?.classList?.toggle("decade-dynamic-deputy-hidden", deputyHidden);
 		state.background1.setVisible(!primaryHidden);

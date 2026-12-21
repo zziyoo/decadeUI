@@ -1,4 +1,5 @@
-﻿import { lib, game, ui, get } from "noname";
+import { lib, game, ui, get } from "noname";
+import { canPlayDynamic, isDynamicSlotHidden } from "../animation/SharedDynamicPlayer.js";
 import { SpineRenderer } from "../animation/SpineRenderer.js";
 import { getLayaSkPlayer } from "../animation/LayaSkPlayer.js";
 
@@ -98,12 +99,13 @@ function getCharacterSkins(character) {
 }
 
 function applyDynamicSkin(player, character, skinName, isPrimary) {
-	if (!player || !character) return false;
+	if (!player || !character || isDynamicSlotHidden(player, !isPrimary)) return false;
 	if ("none" === skinName) {
 		player.stopDynamic?.(isPrimary, !isPrimary);
 		saveSelectedSkin(character, "none");
 		return true;
 	}
+	if (!canPlayDynamic(player)) return false;
 	const skins = getCharacterSkins(character);
 	const skin = skins?.[skinName];
 	if (!skin) return false;
@@ -124,7 +126,7 @@ function collectPlayerAvatars(preferredPlayer) {
 		];
 		if (player.doubleAvatar && player.name2) items.push({ player, character: player.name2, isPrimary: false, label: "副将" });
 		for (const item of items) {
-			if (item.character && getCharacterSkins(item.character)) players.push(item);
+			if (!isDynamicSlotHidden(player, !item.isPrimary) && item.character && getCharacterSkins(item.character)) players.push(item);
 		}
 	}
 	return players;
@@ -386,7 +388,7 @@ async function previewSkResource(state, resource) {
 	const token = ++state.previewToken;
 	cleanupPreviewResource(state);
 	setPreviewStatus(state, "正在加载 SK龙骨...");
-	state.currentType.textContent = "SK龙骨";
+	state.currentType.textContent = "SK龙骨 · Powered by LayaAir Engine";
 	try {
 		const player = getLayaSkPlayer();
 		await player.init();

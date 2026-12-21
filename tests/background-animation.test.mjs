@@ -4,7 +4,7 @@ import test from 'node:test';
 
 registerHooks({
   resolve(name, context, next) {
-    if (name === 'noname') return { url: 'data:text/javascript,export const game={}, get={}, lib={}', shortCircuit: true };
+    if (name === 'noname') return { url: 'data:text/javascript,export const game={}, get={}, lib={}, _status={}', shortCircuit: true };
     return next(name, context);
   },
 });
@@ -13,6 +13,7 @@ const { createDynamicBackgroundController, dynamicBackgroundAssets } = await imp
 const { LayaSkInstance } = await import('../src/animation/LayaSkPlayer.js');
 
 class HTMLCanvasElement extends EventTarget {
+  classList = { add() {} };
   style = {};
   getBoundingClientRect() { return { width: innerWidth, height: innerHeight }; }
 }
@@ -83,6 +84,7 @@ class Armature {
   listeners = new Map();
   scale() {}
   getAnimNum() { return 2; }
+  getAniNameByIndex(i) { return ['A', 'B'][i]; }
   play(action, loop) { this.actions.push([action, loop]); }
   once(event, caller, callback, args) { this.listeners.set(callback, () => callback.apply(caller, args)); }
   off(event, caller, callback) { this.listeners.delete(callback); }
@@ -133,4 +135,94 @@ test('加载期间关闭 SK 预览后，ready 正常结束并清除记录', asyn
   instance.destroy();
   assert.equal(await instance.ready, null);
   assert.equal(player.records.size, 0);
+});
+
+const { game, _status } = await import('noname');
+function pauseFixture(t) {
+  const player = { records: new Map(), runtime: window.Laya, stage: window.Laya.stage };
+  _status.paused2 = false;
+  game.pause2 = () => { _status.paused2 = true; };
+  game.resume2 = () => { _status.paused2 = false; };
+  t.mock.method(console, 'error', () => {});
+  t.after(() => {
+    for (const instance of player.records.values()) instance.destroy();
+    _status.paused2 = false;
+  });
+  const play = (options = {}, overrides = {}) => {
+    const templet = {
+      on(name, owner, fn) { this[name] = fn.bind(owner); }, off() {},
+      buildArmature: () => new Armature(), loadAni() { this.complete(); }, ...overrides,
+    };
+    return new LayaSkInstance(player, 'test', { pause: true, templet, ...options });
+  };
+  return { play, player };
+}
+
+test('SK 同步加载异常、播放异常均结束 ready 并恢复对局', async t => {
+  const { play } = pauseFixture(t);
+  for (const overrides of [
+    { loadAni() { throw Error('load'); } },
+    { buildArmature() { return Object.assign(new Armature(), { play() { throw Error('play'); } }); } },
+  ]) {
+    const h = play({ onError() { throw Error('callback'); } }, overrides);
+    assert.equal(_status.paused2, false);
+    assert.equal(await h.ready, null);
+  }
+});
+
+test('SK 无效动作和序列不等待永远不会触发的 STOPPED', async t => {
+  const { play } = pauseFixture(t);
+  for (const options of [{action:'bad'}, {action:2}, {action:-1}, {beginIndex:2}, {endIndex:3}, {beginIndex:1,endIndex:1}]) {
+    const h = play(options);
+    assert.equal(_status.paused2, false);
+    assert.equal(await h.ready, null);
+  }
+});
+
+test('SK 只释放自己的暂停，最后一个实例退出才恢复', t => {
+  const { play } = pauseFixture(t);
+  const a = play(), b = play();
+  a.destroy();
+  const mid = _status.paused2;
+  b.end();
+  assert.deepEqual([mid, _status.paused2], [true, false]);
+  _status.paused2 = true;
+  play().end();
+  assert.equal(_status.paused2, true);
+});
+
+test('SK 缺少加载或结束事件时自动收尾，保留末帧不会卡住对局', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { play } = pauseFixture(t);
+  const pending = play({}, {loadAni() {}});
+  t.mock.timers.tick(60000);
+  assert.equal(_status.paused2, false);
+  assert.equal(await pending.ready, null);
+  const playing = play({action:0});
+  t.mock.timers.tick(60000);
+  assert.equal(playing.destroyed, true);
+  assert.equal(_status.paused2, false);
+  const keep = play({action:'B', keepOnly:true});
+  keep.armature.stopped();
+  assert.equal(keep.destroyed, false);
+  assert.equal(_status.paused2, false);
+  keep.destroy();
+});
+
+test('SK 自定义模板解绑抛错也不会留下记录或中断其他实例清理', async t => {
+  const { play, player } = pauseFixture(t);
+  t.mock.method(console, 'warn', () => {});
+  const instance = play({ initPlay: false }, { off() { throw Error('unbind'); } });
+  instance.end();
+  assert.equal(player.records.size, 0);
+  assert.equal(_status.paused2, false);
+});
+
+test('SK 在联机模式不改变暂停状态', t => {
+  const { play } = pauseFixture(t);
+  _status.connectMode = true;
+  t.after(() => { _status.connectMode = false; });
+  const instance = play();
+  assert.equal(_status.paused2, false);
+  instance.destroy();
 });

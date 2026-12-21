@@ -1965,7 +1965,7 @@ var spine3_7;
 					setTimeout(success, 0, path, _this.assets[path]);
 				return;
 			}
-			
+
 			this.toLoad++;
 			this.downloadBinary(path, function (data) {
 				_this.assets[path] = data;
@@ -1992,7 +1992,7 @@ var spine3_7;
 				setTimeout(success, 0, path, _this.assets[path]);
 				return;
 			}
-			
+
 			this.toLoad++;
 			this.downloadText(path, function (data) {
 				_this.assets[path] = data;
@@ -2022,19 +2022,19 @@ var spine3_7;
 				if (success) setTimeout(success, 0, path, _this.assets[path]);
 				return;
 			}
-			
+
 			this.toLoad++;
 			if (self.Image == undefined || _this.useImageBitmap) {
 				this.downloadImageBitmap(path, function (imageBitmap) {
 					spine3_7.lodedAssets[path] = imageBitmap;
-					
+
 					var texture = _this.textureLoader(imageBitmap);
 					_this.assets[path] = texture;
 					_this.toLoad--;
 					_this.loaded++;
 					if (success)
 						success(path, imageBitmap);
-					
+
 				}, function (status, response) {
 					_this.errors[path] = "Couldn't load texture " + path + ": status " + status + ".";
 					if (error)
@@ -2044,11 +2044,11 @@ var spine3_7;
 				});
 				return;
 			}
-			
+
 			var img = new Image();
 			img.onload = function (ev) {
 				spine3_7.lodedAssets[path] = img;
-				
+
 				var texture = _this.textureLoader(img);
 				_this.assets[path] = texture;
 				_this.toLoad--;
@@ -3960,7 +3960,7 @@ var spine3_7;
 		SkeletonClipping.prototype.clipStart = function (slot, clip) {
 			if (this.clipAttachment != null)
 				return 0;
-			
+
 			this.clipSlot = slot;
 			this.clipAttachment = clip;
 			if (slot) {
@@ -3970,7 +3970,7 @@ var spine3_7;
 			} else {
 				this.clippingPolygon = clip.vertices.concat();
 			}
-			
+
 			var clippingPolygon = this.clippingPolygon;
 			SkeletonClipping.makeClockwise(clippingPolygon);
 			var clippingPolygons = this.clippingPolygons = this.triangulator.decompose(clippingPolygon, this.triangulator.triangulate(clippingPolygon));
@@ -3989,7 +3989,7 @@ var spine3_7;
 		SkeletonClipping.prototype.clipEnd = function () {
 			if (this.clipAttachment == null)
 				return;
-			
+
 			this.clipSlot = null;
 			this.clipAttachment = null;
 			this.clippingPolygons = null;
@@ -4380,7 +4380,7 @@ var spine3_7;
 			var scale = this.scale;
 			var skeletonData = new spine3_7.SkeletonData();
 			skeletonData.name = "";
-			
+
 			var input = new BinaryInput(binary);
 			skeletonData.hash = input.readString();
 			skeletonData.version = input.readString();
@@ -4407,19 +4407,19 @@ var spine3_7;
 				data.shearY = input.readFloat();
 				data.length = input.readFloat() * scale;
 				data.transformMode = SkeletonBinary.TransformModeValues[input.readInt(true)];
-				
+
 				if (nonessential)
 					spine3_7.Color.rgba8888ToColor(data.color, input.readInt32());
 				skeletonData.bones.push(data);
 			}
-			
+
 			n = input.readInt(true);
 			for (var i = 0; i < n; i++) {
 				var slotName = input.readString();
 				var boneData = skeletonData.bones[input.readInt(true)];
 				var data = new spine3_7.SlotData(i, slotName, boneData);
 				spine3_7.Color.rgba8888ToColor(data.color, input.readInt32());
-				
+
 				var darkColor = input.readInt32();
 				if (darkColor != -1)
 					spine3_7.Color.rgb888ToColor(data.darkColor = new spine3_7.Color(), darkColor);
@@ -4427,7 +4427,7 @@ var spine3_7;
 				data.blendMode = SkeletonBinary.BlendModeValues[input.readInt(true)];
 				skeletonData.slots.push(data);
 			}
-			
+
 			n = input.readInt(true);
 			for (var i = 0, nn = void 0; i < n; i++) {
 				var data = new spine3_7.IkConstraintData(input.readString());
@@ -4444,7 +4444,7 @@ var spine3_7;
 
 				skeletonData.ikConstraints.push(data);
 			}
-			
+
 			n = input.readInt(true);
 			for (var i = 0, nn = void 0; i < n; i++) {
 				var data = new spine3_7.TransformConstraintData(input.readString());
@@ -4467,7 +4467,7 @@ var spine3_7;
 				data.shearMix = input.readFloat();
 				skeletonData.transformConstraints.push(data);
 			}
-			
+
 			n = input.readInt(true);
 			for (var i = 0, nn = void 0; i < n; i++) {
 				var data = new spine3_7.PathConstraintData(input.readString());
@@ -4495,12 +4495,12 @@ var spine3_7;
 				skeletonData.defaultSkin = defaultSkin;
 				skeletonData.skins.push(defaultSkin);
 			}
-			
+
 			n = input.readInt(true);
 			for (var i = 0; i < n; i++) {
 				skeletonData.skins.push(this.readSkin(input, skeletonData, input.readString(), nonessential));
 			}
-			
+
 			n = this.linkedMeshes.length;
 			for (var i = 0; i < n; i++) {
 				var linkedMesh = this.linkedMeshes[i];
@@ -4515,7 +4515,7 @@ var spine3_7;
 				linkedMesh.mesh.updateUVs();
 			}
 			this.linkedMeshes.length = 0;
-			
+
 			n = input.readInt(true);
 			for (var i = 0; i < n; i++) {
 				var data = new spine3_7.EventData(input.readString());
@@ -4530,12 +4530,12 @@ var spine3_7;
 
 				skeletonData.events.push(data);
 			}
-			
+
 			n = input.readInt(true);
 			for (var i = 0; i < n; i++) {
 				skeletonData.animations.push(this.readAnimation(input, input.readString(), skeletonData));
 			}
-				
+
 			return skeletonData;
 		};
 		SkeletonBinary.prototype.readSkin = function (input, skeletonData, skinName, nonessential) {
@@ -4744,7 +4744,7 @@ var spine3_7;
 			vertices.bones = bonesArray;
 			return vertices;
 		};
-		
+
 		SkeletonBinary.prototype.readFloatArray = function (input, n, scale) {
 			var array = new Array(n);
 			if (scale == 1) {
@@ -4768,7 +4768,7 @@ var spine3_7;
 			var timelines = new Array();
 			var scale = this.scale;
 			var duration = 0;
-			
+
 			var tempColor1 = new spine3_7.Color();
 			var tempColor2 = new spine3_7.Color();
 			for (var i = 0, n = input.readInt(true); i < n; i++) {
@@ -5150,7 +5150,7 @@ var spine3_7;
 		};
 		return BinaryInput;
 	}());
-	
+
 	var SkeletonJson = (function () {
 		function SkeletonJson(attachmentLoader) {
 			this.scale = 1;
@@ -5855,7 +5855,7 @@ var spine3_7;
 		return SkeletonJson;
 	}());
 	spine3_7.SkeletonJson = SkeletonJson;
-	
+
 	var LinkedMesh = (function () {
 		function LinkedMesh(mesh, skin, slotIndex, parent, inheritDeform) {
 			this.mesh = mesh;
@@ -5866,7 +5866,7 @@ var spine3_7;
 		}
 		return LinkedMesh;
 	}());
-	
+
 	var Vertices = (function () {
 		function Vertices(bones, vertices) {
 			if (bones === void 0) { bones = null; }
@@ -8120,7 +8120,7 @@ var spine3_7;
 				v[webgl.M22] = 1;
 				v[webgl.M33] = 1;
 			}
-			
+
 			Matrix4.prototype.concat = function(other) {
 				var i, e, a, b, ai0, ai1, ai2, ai3;
 
@@ -8275,7 +8275,7 @@ var spine3_7;
 				v[15] += v[3] * x + v[7] * y + v[11] * z;
 				return this;
 			};
-			
+
 			Matrix4.prototype.setX = function (x) {
 				var v = this.values;
 				v[12] = v[0] * x;
@@ -8303,22 +8303,22 @@ var spine3_7;
 
 				if (0 !== x && 0 === y && 0 === z) {
 					if (x < 0) s = -s;
-					
+
 					v[0] = 1;  v[4] = 0;  v[ 8] = 0;  v[12] = 0;
 					v[1] = 0;  v[5] = c;  v[ 9] =-s;  v[13] = 0;
 					v[2] = 0;  v[6] = s;  v[10] = c;  v[14] = 0;
 					v[3] = 0;  v[7] = 0;  v[11] = 0;  v[15] = 1;
-					
+
 				} else if (0 === x && 0 !== y && 0 === z) {
 					if (y < 0) s = -s;
-					
+
 					v[0] = c;  v[4] = 0;  v[ 8] = s;  v[12] = 0;
 					v[1] = 0;  v[5] = 1;  v[ 9] = 0;  v[13] = 0;
 					v[2] =-s;  v[6] = 0;  v[10] = c;  v[14] = 0;
 					v[3] = 0;  v[7] = 0;  v[11] = 0;  v[15] = 1;
 				} else if (0 === x && 0 === y && 0 !== z) {
 					if (z < 0) s = -s;
-					
+
 					v[0] = c;  v[4] =-s;  v[ 8] = 0;  v[12] = 0;
 					v[1] = s;  v[5] = c;  v[ 9] = 0;  v[13] = 0;
 					v[2] = 0;  v[6] = 0;  v[10] = 1;  v[14] = 0;
@@ -9414,8 +9414,8 @@ var spine3_7;
 				}
 			};
 
-    
- 
+
+
 			Shader.newColoredTextured = function (context) {
 				var vs = "\n\t\t\t\tattribute vec4 " + Shader.POSITION + ";\n\t\t\t\tattribute vec4 " + Shader.COLOR + ";\n\t\t\t\tattribute vec2 " + Shader.TEXCOORDS + ";\n\t\t\t\tuniform mat4 " + Shader.MVP_MATRIX + ";\n\t\t\t\tvarying vec4 v_color;\n\t\t\t\tvarying vec2 v_texCoords;\n\n\t\t\t\tvoid main () {\n\t\t\t\t\tv_color = " + Shader.COLOR + ";\n\t\t\t\t\tv_texCoords = " + Shader.TEXCOORDS + ";\n\t\t\t\t\tgl_Position = " + Shader.MVP_MATRIX + " * " + Shader.POSITION + ";\n\t\t\t\t}\n\t\t\t";
 				var fs = "\n\t\t\t\t#ifdef GL_ES\n\t\t\t\t\t#define LOWP lowp\n\t\t\t\t\tprecision mediump float;\n\t\t\t\t#else\n\t\t\t\t\t#define LOWP\n\t\t\t\t#endif\n\t\t\t\tvarying LOWP vec4 v_color;\n\t\t\t\tvarying vec2 v_texCoords;\n\t\t\t\tuniform sampler2D u_texture;\n\n\t\t\t\tvoid main () {\n\t\t\t\t\tgl_FragColor = v_color * texture2D(u_texture, v_texCoords);\n\t\t\t\t}\n\t\t\t";
@@ -9979,7 +9979,7 @@ var spine3_7;
 				} else {
 					this.gl = context;
 				}
-				
+
 				this.premultipliedAlpha = false;
 				this.vertexEffect = null;
 				this.tempColor = new spine3_7.Color();
@@ -10001,7 +10001,7 @@ var spine3_7;
 				var scale = this.outcropScale;
 				var angle = this.outcropAngle;
 				var gl = this.gl;
-				
+
 				var ox = gl.canvas.width  / 2;
 				var oy = gl.canvas.height / 2;
 				var x = this.outcropX;
@@ -10010,26 +10010,26 @@ var spine3_7;
 					x = ox;
 				if (y == null)
 					y = oy;
-				
+
 				var offsetX = ox - x;
 				var offsetY = oy - y;
 				var t = offsetY + oy - (gl.canvas.height * 0.1);
 				var r = offsetX + ox;
 				var b = offsetY - oy;
 				var l = offsetX - ox;
-				
+
 				t /= scale;
 				r /= scale;
 				b /= scale;
 				l /= scale;
-				
+
 				slotsMask = this.slotsMask;
 				if (slotsMask == null) {
 					slotsMask = this.slotsMask = new spine3_7.ClippingAttachment('outcrop');
 					slotsMask.vertices = new Array(8);
 					slotsMask.worldVerticesLength = slotsMask.vertices.length;
 				}
-				
+
 				var verts = slotsMask.vertices;
 				verts[0] = l; verts[1] = t;
 				verts[2] = l; verts[3] = b;
@@ -10074,7 +10074,7 @@ var spine3_7;
 				var hideSlots = this.hideSlots;
 				if (hideSlots && !Array.isArray(hideSlots))
 					hideSlots = [hideSlots];
-				
+
 				var slotName;
 				var clipSlots;
 				var slotsMask;
@@ -10083,14 +10083,14 @@ var spine3_7;
 					if (clipSlots) {
 						if (!Array.isArray(clipSlots))
 							clipSlots = [clipSlots];
-						
+
 						slotsMask = this.getSlotsMask();
 					}
 				}
-				
+
 				for (var i = 0, n = drawOrder.length; i < n; i++) {
 					var slot = drawOrder[i];
-					
+
 					if (slotRangeStart >= 0 && slotRangeStart == slot.data.index) {
 						inRange = true;
 					}
@@ -10101,7 +10101,7 @@ var spine3_7;
 					if (slotRangeEnd >= 0 && slotRangeEnd == slot.data.index) {
 						inRange = false;
 					}
-					
+
 					var attachment = slot.getAttachment();
 					if (attachment && hideSlots) {
 						slotName = attachment.name;
@@ -10110,7 +10110,7 @@ var spine3_7;
 							continue;
 						}
 					}
-					
+
 					if (attachment && clipSlots) {
 						slotName = attachment.name;
 						if (slotName && clipSlots.indexOf(slotName) != -1) {
@@ -10120,7 +10120,7 @@ var spine3_7;
 							clipper.clipEnd();
 						}
 					}
-					
+
 					var texture = null;
 					var clippedVertexSize = clipper.isClipping() ? 2 : vertexSize;
 					if (attachment instanceof spine3_7.RegionAttachment) {
@@ -10154,7 +10154,7 @@ var spine3_7;
 					} else {
 						clipper.clipEndWithSlot(slot);
 					}
-					
+
 					if (texture != null) {
 						var slotColor = slot.color;
 						var finalColor = this.tempColor;
@@ -10218,7 +10218,7 @@ var spine3_7;
 							var view = renderable.vertices.subarray(0, renderable.numFloats);
 							batcher.draw(texture, view, triangles);
 						}
-						
+
 						clipper.clipEndWithSlot(slot);
 					}
 				}
