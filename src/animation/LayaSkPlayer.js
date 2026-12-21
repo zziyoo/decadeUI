@@ -168,11 +168,33 @@ class LayaSkInstance {
 		this.armature?.off(Event.STOPPED, this, this.end);
 	}
 
+	/** 调用外部回调；回调抛错只记录，不能打断实例清理、ready 完成和对局恢复。 */
+	_safeCall(name, ...args) {
+		try {
+			return this[name]?.(...args);
+		} catch (error) {
+			console.error(`[LayaSkPlayer] ${name} 回调抛出异常:`, error);
+		}
+	}
+
+	/** 解除 options.pause 带来的对局暂停，且只解除一次。 */
+	_releasePause() {
+		if (!this.options.pause || this._pauseReleased) return;
+		this._pauseReleased = true;
+		game.resume2?.();
+	}
+
 	_onLoadError(error) {
 		console.error("[LayaSkPlayer] loadAni failed:", this.path, error);
-		this.onError?.(error);
-		this.end();
-		this._resolveReady?.(null);
+		try {
+			this._safeCall("onError", error);
+		} finally {
+			try {
+				this.end();
+			} finally {
+				this._resolveReady?.(null);
+			}
+		}
 	}
 
 	_onLoadComplete() {
@@ -184,9 +206,15 @@ class LayaSkInstance {
 				this.armature = this.templet.buildArmature(0);
 			} catch (innerError) {
 				console.error("[LayaSkPlayer] buildArmature failed:", this.path, innerError || error);
-				this.onError?.(innerError || error);
-				this.end();
-				this._resolveReady?.(null);
+				try {
+					this._safeCall("onError", innerError || error);
+				} finally {
+					try {
+						this.end();
+					} finally {
+						this._resolveReady?.(null);
+					}
+				}
 				return;
 			}
 		}
@@ -194,7 +222,7 @@ class LayaSkInstance {
 		this.setSpeed(this.speed);
 		this.setAlpha(this.alpha);
 		this.updatePosition();
-		this.onReady?.(this.armature, this);
+		this._safeCall("onReady", this.armature, this);
 		this._resolveReady?.(this);
 		if (this.initPlay) this.play(this.options.action, this.loop);
 		if (this.followed) this.startPositionUpdate();
@@ -219,7 +247,7 @@ class LayaSkInstance {
 		if (action !== undefined && action !== null && action !== "") {
 			this._offStopped();
 			const resolvedAction = typeof action === "string" && /^\d+$/.test(action) ? Number(action) : action;
-			this.onPlay?.(this.armature, this);
+			this._safeCall("onPlay", this.armature, this);
 			this.armature.play(resolvedAction, this.loop);
 			// 指定动作不参与序列轮播。keepOnly 保留结束帧，直到调用者切换或清除。
 			if (!this.loop && !this.keepOnly) this.armature.once(this.runtime.Event.STOPPED, this, this.end);
@@ -238,7 +266,7 @@ class LayaSkInstance {
 			if (!this.loop) return this.end();
 			this.currentIndex = this.beginIndex;
 		}
-		this.onPlay?.(this.armature, this);
+		this._safeCall("onPlay", this.armature, this);
 		this.armature.play(this.currentIndex, false);
 		this.armature.once(this.runtime.Event.STOPPED, this, this._onStopped, [aniNum]);
 		return this;
@@ -345,15 +373,21 @@ class LayaSkInstance {
 	end() {
 		if (this.completed) return this;
 		this.completed = true;
-		this.destroy();
-		this.onEnd?.();
-		if (this.options.pause) game.resume2?.();
+		try {
+			this.destroy();
+			this._safeCall("onEnd");
+		} finally {
+			// 无论清理或 onEnd 是否出错，都必须解除暂停，否则对局会永久停住
+			this._releasePause();
+		}
 		return this;
 	}
 
 	destroy() {
 		if (this.destroyed) return this;
 		this.destroyed = true;
+		// 未经 end() 直接销毁时也要解除暂停（end() 自己会在 onEnd 之后解除）
+		if (!this.completed) this._releasePause();
 		this._resolveReady?.(null);
 		this.stopPositionUpdate();
 		this._offEvents();

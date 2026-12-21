@@ -834,11 +834,8 @@ class SpineRenderer {
       // 1. 利用 spine 运行时内置的 restore() 机制重建所有 GL 资源
       //    （shader 重新编译、mesh 重建 buffer、GLTexture 从缓存图片重新上传）
       this._restoreSpineGLResources();
-      // 2. 重建自定义 GL 资源（图片渲染的 shader/buffer）
-      this._imageTextures.clear();
-      this._imageProgram = null;
-      this._imageLoc = null;
-      this._imageQuadBuffer = null;
+      // 2. 丢弃自定义 GL 资源（图片渲染、遮罩的纹理/shader/buffer），下次绘制时重建
+      this._resetCustomGLResources();
       // 3. 强制下一帧重新设置 canvas 尺寸
       this.resized = false;
       // 4. 重新启动渲染循环
@@ -878,11 +875,27 @@ class SpineRenderer {
     // 确保原始全局变量已备份到 tl_ 命名空间（防止其他扩展覆写后丢失引用）
     ensureTlNamespace(version);
     if (getSpineWebgl(version)) {
-      // 运行时已就绪，但可能还没打补丁，确保应用
+      // 运行时已存在（可能是其他扩展先加载的），但 Matrix4 补丁要借用 3.6 的实现。
+      // 3.6 还没加载时补丁会静默跳过，随后每帧 mvp.scale 抛 TypeError，所以必须先补齐 3.6。
+      if (version !== '3.6' && !getSpineWebgl('3.6') && !(await this._loadSpineRuntime('3.6'))) {
+        console.error(`[SpineRenderer] 3.6 基础运行时不可用，无法为 ${version} 补齐 Matrix4 方法`);
+        return false;
+      }
       this._applyMatrix4Patches(version);
+      // 只有渲染所需的 Matrix4 方法齐全才宣告就绪
+      if (!this._hasRequiredMatrix4(version)) {
+        console.error(`[SpineRenderer] 版本 ${version} 缺少 Matrix4 的 scale/rotate/concat/setPos2D，运行时不可用`);
+        return false;
+      }
       return true;
     }
     return this._loadSpineRuntime(version);
+  }
+
+  /** 渲染循环用到的 Matrix4 方法是否齐全（3.6 自带；其他版本依赖 _applyMatrix4Patches 借用）。 */
+  _hasRequiredMatrix4(version) {
+    const proto = getSpineWebgl(version)?.Matrix4?.prototype;
+    return !!proto && ['scale', 'rotate', 'concat', 'setPos2D', 'translate'].every(name => typeof proto[name] === 'function');
   }
 
   /**
@@ -1133,7 +1146,7 @@ class SpineRenderer {
       const existing = getSpineWebgl(version);
       if (existing && existing.Shader && existing.PolygonBatcher) {
         this._applyMatrix4Patches(version);
-        return true;
+        return this._hasRequiredMatrix4(version);
       }
       return new Promise((resolve) => {
         const script = document.createElement('script');
@@ -1143,9 +1156,9 @@ class SpineRenderer {
           ensureTlNamespace(version);
           const webgl = getSpineWebgl(version);
           if (webgl && webgl.Shader && webgl.PolygonBatcher) {
-            // 应用 Matrix4 补丁
+            // 应用 Matrix4 补丁，方法齐全才算加载成功
             this._applyMatrix4Patches(version);
-            resolve(true);
+            resolve(this._hasRequiredMatrix4(version));
           } else {
             console.error(`[SpineRenderer] 版本 ${version} 加载后 webgl 不可用`);
             script.remove();
@@ -2286,10 +2299,7 @@ class SpineRenderer {
       if (this._contextLost) {
         this._contextLost = false;
         this._restoreSpineGLResources();
-        this._imageTextures.clear();
-        this._imageProgram = null;
-        this._imageLoc = null;
-        this._imageQuadBuffer = null;
+        this._resetCustomGLResources();
         this.resized = false;
         console.warn('[SpineRenderer] 上下文恢复，GL 资源已重建');
       }
@@ -2527,6 +2537,21 @@ class SpineRenderer {
     if (currentTransform) this.canvas.style.transform = currentTransform;
     this._canvasOriginalParent.appendChild(this.canvas);
     this.resized = false;
+  }
+
+  /**
+   * 丢弃所有绑定在旧 WebGL 上下文上的自定义资源（图片渲染 + 遮罩）。
+   * 上下文丢失/重建后这些纹理、着色程序、顶点缓冲全部失效（继续使用会报 INVALID_OPERATION 1282），
+   * 置空后会在下一次绘制时按需重建。所有恢复入口（事件、渲染循环检测、轮询重建）都必须走这里。
+   */
+  _resetCustomGLResources() {
+    this._imageTextures.clear();
+    this._imageProgram = null;
+    this._imageLoc = null;
+    this._imageQuadBuffer = null;
+    this._maskTexture = null;
+    this._maskProgram = null;
+    this._maskQuadBuffer = null;
   }
 
   /**
@@ -2919,11 +2944,8 @@ class SpineRenderer {
             this._recoveryPollingId = null;
             // 重建所有版本组件的 GL 资源（shader、buffer、纹理等）
             this._rebuildSpineComponents();
-            // 重建自定义图片渲染资源
-            this._imageTextures.clear();
-            this._imageProgram = null;
-            this._imageLoc = null;
-            this._imageQuadBuffer = null;
+            // 丢弃自定义 GL 资源（图片渲染、遮罩），下次绘制时重建
+            this._resetCustomGLResources();
             this.resized = false;
             // 重新启动渲染循环
             this._contextLost = false;
@@ -3300,6 +3322,11 @@ class SpineRenderer {
         am.assets = {};
         if (am.assetsRefCount) am.assetsRefCount = {};
         if (am.assetsLoaded) am.assetsLoaded = {};
+      }
+      // 着色器程序和批处理器的网格缓冲也要主动释放（同时从运行时的 restorables 里摘掉），
+      // 只丢弃引用会让 GL 对象一直留到上下文被回收。
+      for (const part of [components.batcher, components.shader, components.skeletonRenderer]) {
+        try { part?.dispose?.(); } catch (e) {}
       }
     }
     this.spineComponents = {};

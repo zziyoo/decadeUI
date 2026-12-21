@@ -162,7 +162,10 @@ class SharedDynamicRenderer {
 		const canvas = this.upperRenderer?.canvas;
 		const parent = ui.arena || document.body;
 		if (!canvas) return;
-		if (canvas.parentNode !== parent) parent.insertBefore(canvas, parent.firstChild);
+		if (canvas.parentNode !== parent) {
+			parent.insertBefore(canvas, parent.firstChild);
+			canvas._decadeFullscreenBoundsKey = null; // 换了父节点，位置/尺寸必须重新计算
+		}
 		canvas.style.zIndex = String(dynamicCanvasLayers.player.cssZIndex);
 		canvas.style.position = "absolute";
 		canvas.style.pointerEvents = "none";
@@ -173,7 +176,12 @@ class SharedDynamicRenderer {
 	syncUpperCanvasBounds() {
 		const canvas = this.upperRenderer?.canvas;
 		const arena = ui.arena;
-		if (!canvas || !arena || canvas.parentNode !== arena) return;
+		if (!canvas || !arena) return;
+		if (canvas.parentNode !== arena) {
+			// 布局循环每帧都会进来：arena 被重建/替换后，画布不能一直留在旧节点上
+			this.mountUpperCanvas();
+			return;
+		}
 		const arenaRect = arena.getBoundingClientRect();
 		const arenaWidth = arena.clientWidth || arenaRect.width || 1;
 		const arenaHeight = arena.clientHeight || arenaRect.height || 1;
