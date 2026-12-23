@@ -266,12 +266,7 @@ function updatePreviewContainer(state) {
 		for (const node of state.spineContainer.spineNodes) node._containerRect = { width: rect.width, height: rect.height };
 		if (state.spineRenderer) state.spineRenderer.resized = false;
 	}
-	if (state.skCanvas && rect.width && rect.height) {
-		state.skCanvas.width = Math.round(rect.width * (window.devicePixelRatio || 1));
-		state.skCanvas.height = Math.round(rect.height * (window.devicePixelRatio || 1));
-		state.skCanvas.style.cssText = state.skCanvasPreviewStyle;
-		getLayaSkPlayer().stage?.size?.(rect.width, rect.height);
-	}
+	if (state.skCanvas) getLayaSkPlayer().resize();
 	state.skInstance?.updatePosition?.();
 }
 
@@ -312,13 +307,9 @@ function cleanupPreviewResource(state, destroyRenderer = false) {
 	state.skInstance?.destroy?.();
 	state.skInstance = null;
 	if (state.skCanvas) {
-		state.skCanvas.style.cssText = state.restoreSkStyle || "";
-		if (state.restoreSkParent) state.restoreSkParent.appendChild(state.skCanvas);
+		getLayaSkPlayer().mountViewport(state.restoreSkParent?.isConnected ? state.restoreSkParent : document.body);
 		state.skCanvas = null;
 		state.restoreSkParent = null;
-		state.restoreSkStyle = null;
-		state.skCanvasPreviewStyle = null;
-		window.decadeUI?.LayaAnimationsManager && getLayaSkPlayer().resize();
 	}
 }
 
@@ -396,11 +387,7 @@ async function previewSkResource(state, resource) {
 		if (player.canvas) {
 			state.skCanvas = player.canvas;
 			state.restoreSkParent = player.canvas.parentNode;
-			state.restoreSkStyle = player.canvas.style.cssText || "";
-			state.skCanvasPreviewStyle = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;";
-			state.stage.appendChild(player.canvas);
-			player.canvas.style.cssText = state.skCanvasPreviewStyle;
-			updatePreviewContainer(state);
+			player.mountViewport(state.stage);
 		}
 		const instance = await player.playSkel(joinPath(state.currentPath, resource.file), {
 			pos: state.stage,
@@ -589,8 +576,6 @@ function openPreview() {
 		offsetY: 0,
 		skCanvas: null,
 		restoreSkParent: null,
-		restoreSkStyle: null,
-		skCanvasPreviewStyle: null,
 		spineCanvas: null,
 		previewToken: 0,
 		directoryToken: 0,

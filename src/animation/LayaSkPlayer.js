@@ -41,23 +41,14 @@ function resolveSkPath(path) {
 	return `${extensionBasePath()}${ensureSkSuffix(path)}`;
 }
 
-function getDocumentZoom() {
-	const gameZoom = game?.documentZoom;
-	if (Number.isFinite(gameZoom) && gameZoom > 0) return gameZoom;
-	const windowZoom = window.documentZoom;
-	if (Number.isFinite(windowZoom) && windowZoom > 0) return windowZoom;
-	const bodyZoom = parseFloat(window.getComputedStyle(document.body).zoom);
-	return Number.isFinite(bodyZoom) && bodyZoom > 0 ? bodyZoom : 1;
-}
-
-function getCanvasPixelScale(canvas) {
-	const rect = canvas?.getBoundingClientRect?.();
-	if (!canvas || !rect?.width || !rect?.height) return { x: 1, y: 1, value: 1 };
-	const width = Number(canvas.getAttribute("width")) || canvas.width || rect.width;
-	const height = Number(canvas.getAttribute("height")) || canvas.height || rect.height;
-	const x = width / rect.width || 1;
-	const y = height / rect.height || 1;
-	return { x, y, value: Math.min(x, y) || 1 };
+// Pointer/element coordinates are screen CSS pixels. The logical Stage and the
+// drawing buffer are not interchangeable (high DPI or Laya's deferred resize).
+function getStageScale(player) {
+	const rect = player.canvas?.getBoundingClientRect?.();
+	if (!rect?.width || !rect.height) return { x: 1, y: 1, value: 1 };
+	const x = (player.stage?.designWidth || rect.width) / rect.width;
+	const y = (player.stage?.designHeight || rect.height) / rect.height;
+	return { x, y, value: Math.min(x, y) };
 }
 
 function conflict() {
@@ -390,7 +381,7 @@ class LayaSkInstance {
 
 	applyScale() {
 		if (!this.armature) return;
-		const canvasScale = getCanvasPixelScale(this.player.canvas).value;
+		const canvasScale = getStageScale(this.player).value;
 		const ratio = this.getElementScaleRatio();
 		if (Array.isArray(this.scale)) this.armature.scale((this.scale[0] ?? 1) * canvasScale * ratio, (this.scale[1] ?? 1) * canvasScale * ratio);
 		else this.armature.scale((this.scale ?? 1) * canvasScale * ratio, (this.scale ?? 1) * canvasScale * ratio);
@@ -419,7 +410,7 @@ class LayaSkInstance {
 		this.applyScale();
 		const canvas = this.player.canvas;
 		const canvasRect = canvas?.getBoundingClientRect?.() || { left: 0, top: 0, width: 1, height: 1 };
-		const canvasScale = getCanvasPixelScale(canvas);
+		const canvasScale = getStageScale(this.player);
 		if (this.fixedPos) {
 			this.armature.visible = true;
 			this.armature.pos(this.fixedPos[0] * canvasScale.x, this.fixedPos[1] * canvasScale.y);
@@ -501,6 +492,10 @@ class LayaSkPlayer {
 			if (!this._resizeBound) {
 				window.addEventListener("resize", this._resizeHandler);
 				lib.onresize?.push?.(this._resizeHandler);
+				if (typeof ResizeObserver !== "undefined") {
+					this._viewportObserver = new ResizeObserver(this._resizeHandler);
+					this._viewportObserver.observe(canvas);
+				}
 				this._resizeBound = true;
 			}
 			return this;
@@ -511,16 +506,25 @@ class LayaSkPlayer {
 		return this.ready;
 	}
 
+	mountViewport(parent = document.body) {
+		if (!ownsCurrentStage() || !this.canvas || !parent) return;
+		parent.appendChild(this.canvas);
+		this.canvas.classList.toggle("decade-sk-preview-canvas", parent !== document.body);
+		this.resize();
+	}
+
 	resize() {
 		if (!this.stage || !ownsCurrentStage()) return;
-		const { Browser } = this.runtime;
-		this.stage.size(Browser.clientWidth, Browser.clientHeight);
-		const canvas = this.canvas;
-		canvas.setAttribute("width", String(Browser.clientWidth));
-		canvas.setAttribute("height", String(Browser.clientHeight));
-		const zoom = getDocumentZoom();
-		canvas.style.transformOrigin = "left top";
-		canvas.style.transform = zoom && zoom !== 1 ? `matrix(${1 / zoom}, 0, 0, ${1 / zoom}, 0, 0)` : "";
+		const rect = this.canvas.getBoundingClientRect?.();
+		if (!rect?.width || !rect.height) return;
+		// The embedding document owns the displayed rectangle, including body zoom.
+		// Only Laya resizes its drawing buffer; never fight its next-frame matrix.
+		// Preview used a high-DPI buffer. Fullscreen historically did not request
+		// DPR upsampling: preserve that budget and leave Laya's retina policy alone.
+		const dpr = this.canvas.parentNode === document.body ? 1 : (window.devicePixelRatio || 1);
+		const width = Math.max(1, Math.round(rect.width * dpr));
+		const height = Math.max(1, Math.round(rect.height * dpr));
+		if (this.stage.designWidth !== width || this.stage.designHeight !== height) this.stage.size(width, height);
 		for (const record of this.records.values()) record.updatePosition();
 	}
 
