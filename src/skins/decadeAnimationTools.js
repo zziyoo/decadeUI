@@ -2,8 +2,8 @@ import { lib, game, ui, get } from "noname";
 import { canPlayDynamic, isDynamicSlotHidden } from "../animation/SharedDynamicPlayer.js";
 import { SpineRenderer } from "../animation/SpineRenderer.js";
 import { getLayaSkPlayer } from "../animation/LayaSkPlayer.js";
+import { cloneSkinConfig, getDynamicSkinChoice, saveSelectedSkin } from "../config/dynamicSkinPreference.js";
 
-const SAVE_KEY = "extension_十周年UI_dynamicSkinChoice";
 const LAST_PREVIEW_PATH_KEY = "extension_十周年UI_lastPreviewPath";
 const DEFAULT_PREVIEW_PATH = "extension/十周年UI/assets/dynamic";
 
@@ -59,21 +59,6 @@ function toAssetUrl(path) {
 	return value;
 }
 
-function getSavedSkins() {
-	if (!lib.config[SAVE_KEY] || "object" != typeof lib.config[SAVE_KEY]) {
-		const legacy = lib.config.extension_十周年UI_dynamicSkin;
-		lib.config[SAVE_KEY] = legacy && "object" == typeof legacy ? { ...legacy } : {};
-		if (legacy && "object" == typeof legacy) game.saveConfig(SAVE_KEY, lib.config[SAVE_KEY]);
-	}
-	return lib.config[SAVE_KEY];
-}
-
-function saveSelectedSkin(character, skinName) {
-	const saved = getSavedSkins();
-	saved[character] = skinName;
-	game.saveConfig(SAVE_KEY, saved);
-}
-
 function tagDynamicSkinNames() {
 	const dynamicSkin = window.decadeUI?.dynamicSkin;
 	if (!dynamicSkin) return;
@@ -83,15 +68,6 @@ function tagDynamicSkinNames() {
 			if (skin && "object" == typeof skin && !skin.skinName) skin.skinName = skinName;
 		}
 	}
-}
-
-function cloneSkinConfig(skin, skinName) {
-	const data = { ...(skin || {}), skinName };
-	if (data.localePath) {
-		if (data.name && !data.name.startsWith(`${data.localePath}/`)) data.name = `${data.localePath}/${data.name}`;
-		if (data.background && !data.background.startsWith(`${data.localePath}/`)) data.background = `${data.localePath}/${data.background}`;
-	}
-	return data;
 }
 
 function getCharacterSkins(character) {
@@ -159,13 +135,13 @@ function openSelector(preferredPlayer) {
 		}
 		const title = createDiv("decade-skin-section-title", skinList, `${get.translation(current.character) || current.character} ${current.label}`);
 		title.dataset.character = current.character;
-		const saved = getSavedSkins()[current.character];
+		const skins = getCharacterSkins(current.character) || {};
+		const saved = getDynamicSkinChoice(current.character, skins) ?? "none";
 		const off = createButton(`decade-skin-item${"none" === saved ? " active" : ""}`, skinList, "关闭动皮", () => {
 			applyDynamicSkin(current.player, current.character, "none", current.isPrimary);
 			renderSkins();
 		});
 		off.dataset.skin = "none";
-		const skins = getCharacterSkins(current.character) || {};
 		for (const skinName of Object.keys(skins)) {
 			const button = createButton(`decade-skin-item${saved === skinName ? " active" : ""}`, skinList, skinName, () => {
 				applyDynamicSkin(current.player, current.character, skinName, current.isPrimary);
@@ -381,6 +357,7 @@ async function previewSkResource(state, resource) {
 	setPreviewStatus(state, "正在加载 SK龙骨...");
 	state.currentType.textContent = "SK龙骨 · Powered by LayaAir Engine";
 	try {
+		const path = joinPath(state.currentPath, resource.file);
 		const player = getLayaSkPlayer();
 		await player.init();
 		if (token !== state.previewToken) return;
@@ -389,7 +366,7 @@ async function previewSkResource(state, resource) {
 			state.restoreSkParent = player.canvas.parentNode;
 			player.mountViewport(state.stage);
 		}
-		const instance = await player.playSkel(joinPath(state.currentPath, resource.file), {
+		const instance = await player.playSkel(path, {
 			pos: state.stage,
 			followed: true,
 			scaleWithElement: true,
@@ -596,6 +573,9 @@ function openPreview() {
 
 	const loadPath = async path => {
 		const token = ++state.directoryToken;
+		++state.previewToken;
+		cleanupPreviewResource(state);
+		state.currentType.textContent = "-";
 		state.currentPath = normalizePath(path || DEFAULT_PREVIEW_PATH);
 		pathInput.value = state.currentPath;
 		game.saveConfig(LAST_PREVIEW_PATH_KEY, state.currentPath);

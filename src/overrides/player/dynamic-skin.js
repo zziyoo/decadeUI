@@ -1,5 +1,6 @@
 import { lib, game, _status } from "noname";
 import "../../animation/utils.js";
+import { cloneSkinConfig, getDynamicSkinChoice } from "../../config/dynamicSkinPreference.js";
 import { canPlayDynamic, getSharedDynamicRenderer, isDynamicSkinEnabled } from "../../animation/SharedDynamicPlayer.js";
 import { applyGroupCapImage } from "../../../ui/character/skins/shousha.js";
 function isExternalPath(path) {
@@ -149,18 +150,18 @@ function applyDynamicSlots(resume) {
 		if (previous?.name === name && previous.sprite) return this.playDynamic(previous.sprite, a === 1, previous.outcropMask);
 		const r = i.dynamicSkin?.[name];
 		if (!r) return;
-		const o = pickDynamicSkinName(r);
-		if (!o) return;
-		const s = r[o];
+		const o = getDynamicSkinChoice(name, r);
+		if (!o) return this.stopDynamic?.(a === 0, a === 1);
+		const s = cloneSkinConfig(r[o], o);
 		if (!s?.name) return;
-		const d = (function (i) {
-			const n = { name: i.name, skinName: o, action: i.action, loop: !0, loopCount: -1, speed: i.speed ?? 1, filpX: i.filpX, filpY: i.filpY, opacity: i.opacity, x: i.x, y: i.y, scale: i.scale, angle: i.angle, hideSlots: i.hideSlots, clipSlots: i.clipSlots, version: i.version, json: i.json, skelType: i.skelType, beijing: i.beijing, background: i.background, player: i.player || i };
-			void 0 !== i.alpha && (n.alpha = i.alpha);
-			void 0 !== i.unpackPremultipliedAlpha && (n.unpackPremultipliedAlpha = i.unpackPremultipliedAlpha);
-			(i.player || void 0 !== i._transform) && (n.player = { ...(i.player || {}), ...(void 0 !== i._transform && { _transform: i._transform }) });
-			return n;
-		})(s);
-		this.playDynamic(d, 1 === a);
+		// 与初始化、选择器使用同一份完整配置，交给 playDynamic 规范化新旧字段。
+		const player = s.player || s;
+		this.playDynamic({
+			...s,
+			loop: true,
+			loopCount: -1,
+			player: s._transform === undefined ? player : { ...player, _transform: s._transform },
+		}, a === 1);
 	});
 }
 function defineSharedEntries(target) {

@@ -28,10 +28,10 @@ for name, data in upstream.items():
 # No network passthrough, game credentials, external skins, or vendored engine.
 modules = {"src/animation/" + k + ".js" for k in [
     "LayaSkPlayer", "containerConfig", "SharedDynamicPlayer", "SpineRenderer", "SpineMask",
-]} | {"src/skins/decadeAnimationTools.js"}
+]} | {"src/skins/decadeAnimationTools.js", "src/config/dynamicSkinPreference.js"}
 html = """<!doctype html><html><head><link rel="stylesheet" href="/src/styles/extension.css">
 <script type="importmap">{"imports":{"noname":"/noname.js"}}</script>
-<style>body{margin:0;background:#000} .decade-preview-stage{position:absolute;left:95px;top:65px;width:320px;height:220px}
+<style>html{overflow:hidden;height:100%}body{margin:0;background:#000;transform-origin:0 0} .decade-preview-stage{position:absolute;left:95px;top:65px;width:320px;height:220px}
 #arena{position:absolute;left:130px;top:110px;width:100px;height:80px}</style>
 </head><body><div id="arena"></div></body></html>"""
 noname = """export const lib={assetURL:"/",config:{},onresize:[]},ui={},get={},ai={},_status={};
@@ -55,7 +55,14 @@ def route(request):
     return request.abort()
 
 def settle(page):
-    page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(r))))")
+    # Wait for Laya's own frame updates and the following browser paint.
+    page.evaluate("""()=>new Promise((resolve,reject)=>{
+        const deadline=setTimeout(()=>reject(Error("Laya frame timeout")),3000);
+        p.runtime.timer.frameOnce(3, null, ()=>requestAnimationFrame(()=>{
+            clearTimeout(deadline);
+            resolve();
+        }));
+    })""")
 
 def marker(page):
     settle(page)
@@ -90,7 +97,22 @@ with sync_playwright() as pw:
             page.route("**/*", route)
             page.goto(base)
             page.evaluate("""async z=>{
-                document.body.style.zoom=z;const {game}=await import("noname");game.documentZoom=z;
+                const {game,lib}=await import("noname");
+                // Mirror ui.updatez and the order of callbacks in ui.updatex.
+                window.setGameZoom=value=>{
+                    game.documentZoom=value;
+                    const root=document.documentElement;
+                    Object.assign(document.body.style,{
+                        width:Math.round(root.offsetWidth/value)+"px",
+                        height:Math.round(root.offsetHeight/value)+"px",
+                        transform:value===1?"":"scale("+Math.floor(value*100)/100+")"
+                    });
+                };
+                setGameZoom(z);
+                window.addEventListener("resize",()=>{
+                    lib.onresize.forEach(cb=>cb());
+                    setGameZoom(game.documentZoom);
+                });
                 window.decadeUIPath="/";window.decadeUI={};
                 const mod=await import("/src/animation/LayaSkPlayer.js");window.p=mod.getLayaSkPlayer();await p.init();
                 const L=p.runtime;L.Templet=class extends L.EventDispatcher{
@@ -134,6 +156,15 @@ with sync_playwright() as pw:
             page.evaluate("async()=>{tools.closePreview();window.fixed=await play([900,510]);await fixed.ready}")
             check(case+" restored bounds", rect(page,"body > canvas.decade-laya-sk-canvas"),[0,0,1200,660],1.1)
             check(case+" restored fixed", marker(page), [900,510])
+            page.evaluate("()=>setGameZoom(.9)")
+            check(case+" zoom change fixed",marker(page),[900,510])
+            page.evaluate("""async()=>{
+                fixed.destroy();
+                const anchored=await p.playSkel("marker.sk",{pos:document.querySelector("#arena"),followed:false,initPlay:false});
+                await anchored.ready;
+                setGameZoom(1.25);
+            }""")
+            check(case+" zoom change anchored",marker(page),centre(rect(page,"#arena")))
             page.close()
     browser.close()
 print(f"Pixel/layout assertions: {checked-len(errors)}/{checked}")

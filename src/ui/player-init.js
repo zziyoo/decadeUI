@@ -4,6 +4,7 @@
  */
 
 import { lib, game, ui, get, ai, _status } from "noname";
+import { cloneSkinConfig, getDynamicSkinChoice } from "../config/dynamicSkinPreference.js";
 import { element } from "../utils/element.js";
 import { updatePlayerOutcropAvatar } from "./outcropAvatar.js";
 
@@ -73,11 +74,13 @@ export function createPlayerInit(base) {
 					console.error(`player.init: ${avatars[i]} 没有设置动皮参数`);
 					continue;
 				}
-				const skin = skins[keys[0]];
+				const skinName = typeof game.qhly_changeDynamicSkin === "function" ? keys[0] : getDynamicSkinChoice(avatars[i], skins);
+				if (!skinName) continue;
+				const skin = cloneSkinConfig(skins[skinName], skinName);
 				this.playDynamic(
 					{
 						...skin,
-						skinName: keys[0],
+						skinName,
 						loop: true,
 						loopCount: -1,
 						speed: skin.speed ?? 1,

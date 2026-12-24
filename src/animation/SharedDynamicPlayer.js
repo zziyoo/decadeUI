@@ -375,6 +375,7 @@ class SharedDynamicRenderer {
 			nodes: [],
 			cancelled: false,
 			hidden: isDynamicSlotHidden(player, isDeputy),
+			legacyHidden: false,
 		};
 		data._decadeDynamicRecord = record;
 		state.records[slot] = record;
@@ -473,7 +474,7 @@ class SharedDynamicRenderer {
 				node.flipX = !!meta.flipX || !!meta.mirror;
 				node.flipY = !!meta.flipY;
 				node.opacity = meta.opacity;
-				node.visible = !record.hidden;
+				node.visible = !record.hidden && !record.legacyHidden;
 				node._containerRect = background ? { width: state.visibleRect.width, height: state.visibleRect.height } : { ...state.rect };
 				if (background) node._decadeDynamicLayer = "background";
 				this.syncDynamicNodeScale(node, state.dynamicZoomScale);
@@ -634,24 +635,12 @@ class SharedDynamicRenderer {
 		// 旧消息可能在原位换肤后才到达，不能把它转交给当前皮肤。
 		if (!record && (skinId != null || !["StartPlay", "UPDATE", "hideAllNode"].includes(message.message))) return false;
 		const nodes = record?.nodes || [];
-		const setVisible = visible => {
-			if (record) record.hidden = !visible;
-			for (const node of nodes) {
-				node.visible = visible;
-				node.opacity = visible ? 1 : 0;
-			}
-			state?.renderer?.start?.();
-		};
-		const setAllVisible = visible => {
-			for (const currentRecord of Object.values(state?.records || {})) {
-				if (!currentRecord) continue;
-				currentRecord.hidden = !visible;
-				for (const node of currentRecord.nodes) {
-					node.visible = visible;
-					node.opacity = visible ? 1 : 0;
-				}
-			}
-			state?.renderer?.start?.();
+		// 出框消息和国战暗将各自控制可见性，任何一方都不能覆盖另一方或皮肤自己的透明度。
+		const setVisible = (visible, target = record) => {
+			if (!target) return;
+			target.legacyHidden = !visible;
+			for (const node of target.nodes) node.visible = visible && !target.hidden;
+			state.renderer.start();
 		};
 		switch (message.message) {
 			case "StartPlay":
@@ -663,8 +652,7 @@ class SharedDynamicRenderer {
 				for (const node of nodes) {
 					const nextAction = this.findAnimationName(node, [action]);
 					if (!nextAction) continue;
-					node.visible = true;
-					node.opacity = 1;
+					if (!played) setVisible(true);
 					const idle = node._decadeIdleAction;
 					if (nextAction === idle) {
 						node.state.setAnimation(0, nextAction, true).mixDuration = 0;
@@ -685,7 +673,7 @@ class SharedDynamicRenderer {
 				setVisible(false);
 				return true;
 			case "hideAllNode":
-				setAllVisible(false);
+				for (const slot of Object.values(state.records)) setVisible(false, slot);
 				this.emitLegacyRendererMessage({ id: state.legacyId, type: "hideAllNodeEnd" });
 				return true;
 			case "recoverDaiJi":
@@ -879,7 +867,7 @@ class SharedDynamicRenderer {
 			const hidden = slot === "deputy" ? deputyHidden : primaryHidden;
 			if (record.hidden === hidden) continue;
 			record.hidden = hidden;
-			for (const node of record.nodes) node.visible = !hidden;
+			for (const node of record.nodes) node.visible = !hidden && !record.legacyHidden;
 			state.renderer.start();
 		}
 	}

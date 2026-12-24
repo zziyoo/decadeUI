@@ -823,12 +823,15 @@ class SpineRenderer {
     this._contextLost = false;
     this._contextLostHandler = (e) => {
       e.preventDefault();
+      // 旧帧可能尚未执行，恢复时不能让它再创建第二条循环。
+      this.stop();
       this._contextLost = true;
-      this.running = false;
-      this.requestId = undefined;
+      this._startContextRecoveryPolling();
       console.warn('[SpineRenderer] WebGL 上下文丢失，等待恢复...');
     };
     this._contextRestoredHandler = () => {
+      if (!this._contextLost || !this.gl || this.gl.isContextLost()) return;
+      this.stop();
       console.warn('[SpineRenderer] WebGL 上下文已恢复，开始重建 GL 资源...');
       this._contextLost = false;
       // 1. 利用 spine 运行时内置的 restore() 机制重建所有 GL 资源
@@ -1056,17 +1059,17 @@ class SpineRenderer {
           contexts.push(components.batcher.mesh.context);
         }
 
-        // AssetManager 的每个 GLTexture 也有自己的 context
-        // 遍历 assetManager.assets 找到所有 GLTexture
-        if (components.assetManager?.assets) {
-          for (const asset of Object.values(components.assetManager.assets)) {
-            // 4.x 页纹理由图集持有，同名页也可能对应不同的 GL 上下文。
-            for (const page of asset?.pages || []) {
-              if (page.texture?.context) contexts.push(page.texture.context);
-            }
-            if (asset && typeof asset.restore === 'function' && asset.context) {
-              contexts.push(asset.context);
-            }
+        // 独立加载的 4.x 图集在所有页完成前还不在主资源表中。
+        const pages = new Set();
+        const assets = Object.values(components.assetManager?.assets || {});
+        for (const asset of [...assets, ...(components.pendingAtlases || [])]) {
+          for (const page of asset?.pages || []) {
+            if (!page.texture?.context) continue;
+            contexts.push(page.texture.context);
+            if (version === '4.0' || version === '4.1') pages.add(page);
+          }
+          if (asset && typeof asset.restore === 'function' && asset.context) {
+            contexts.push(asset.context);
           }
         }
 
@@ -1089,6 +1092,12 @@ class SpineRenderer {
               }
             }
           }
+        }
+
+        // 4.0/4.1 的 GLTexture.restore() 使用默认过滤及环绕方式，重新应用图集参数。
+        for (const page of pages) {
+          try { page.setTexture(page.texture); }
+          catch (error) { console.warn('[SpineRenderer] 图集采样参数恢复失败', page.name, error); }
         }
 
         console.log(`[SpineRenderer] 版本 ${version} GL 资源恢复完成 (contexts=${contexts.length}, restored=${restoredSet.size})`);
@@ -1495,7 +1504,12 @@ class SpineRenderer {
     const asset = { name: filename, skelType, version };
     const skeleton = load(skelType === 'json' ? 'loadText' : 'loadBinary', filename + '.' + skelType);
     let success;
-    if (version.startsWith('4.')) {
+    if (version === '4.0' || version === '4.1') ensureTlNamespace(version);
+    const runtime = getSpineLib(version);
+    if ((version === '4.0' || version === '4.1') && runtime?.AssetManagerBase &&
+        assetManager instanceof runtime.AssetManagerBase) {
+      success = await skeleton && await this._loadAtlas4(components, filename, runtime);
+    } else if (version.startsWith('4.')) {
       // 4.x 由运行时加载图集并管理纹理。
       success = await skeleton && await load('loadTextureAtlas', filename + '.atlas');
       if (success) {
@@ -1524,6 +1538,44 @@ class SpineRenderer {
     this._pendingAssetsTime.set(filename, Date.now());
     this._trackAssetLoad(filename);
     return true;
+  }
+
+  // 随包 4.0/4.1 的 loadTextureAtlas 在零页时不回调，缺页时也不归还已加载的纹理。
+  // 每个图集独立持有纹理，复用原下载器以保留移动端的文件读取逻辑。
+  async _loadAtlas4(components, filename, runtime) {
+    const manager = components.assetManager;
+    const pending = components.pendingAtlases ??= new Set();
+    const path = filename + '.atlas';
+    const prefix = this._getPathPrefix(filename);
+    const local = new runtime.AssetManagerBase(manager.textureLoader, manager.pathPrefix, manager.downloader);
+    const load = (method, url) => new Promise((resolve, reject) => {
+      local[method](url, (_, value) => resolve(value), (_, error) => reject(error));
+    });
+    const textures = new Set();
+    let atlas;
+    try {
+      atlas = new runtime.TextureAtlas(await load('loadText', path));
+      if (!atlas.pages.length) return false;
+      pending.add(atlas);
+      // 等待所有页完成，失败回滚才能涵盖比错误回调更晚到达的图片。
+      const results = await Promise.allSettled(atlas.pages.map(async page => {
+        const texture = await load('loadTexture', prefix + page.name);
+        textures.add(texture);
+        page.setTexture(texture);
+      }));
+      if (results.some(result => result.status === 'rejected')) return false;
+      manager.assets[manager.pathPrefix + path] = atlas;
+      textures.clear(); // 此后由 atlas.dispose() 释放
+      return true;
+    } catch (error) {
+      console.warn('[SpineRenderer] 图集加载失败', path, error);
+      return false;
+    } finally {
+      pending.delete(atlas);
+      for (const texture of textures) {
+        try { texture.dispose(); } catch (error) { console.warn('[SpineRenderer] 纹理释放失败', error); }
+      }
+    }
   }
 
   // 3.x 以实际页路径为键。并发加载的图集也必须共享同一份 GPU 纹理。
@@ -2449,6 +2501,7 @@ class SpineRenderer {
         }
       }
 
+      if (this._contextLost) return;
       this.requestId = requestAnimationFrame(this.render.bind(this));
       this._renderErrorCount = 0;
       // 重置 CSS transform 补偿（spine 已渲染到正确位置，不再需要视觉偏移）
@@ -2881,7 +2934,7 @@ class SpineRenderer {
 
   // 启动渲染循环
   start() {
-    if (this.running) return;
+    if (this.running || this._contextLost || !this.gl) return;
     this.frameTime = undefined;
     this.running = true;
     this.requestId = requestAnimationFrame(this.render.bind(this));
