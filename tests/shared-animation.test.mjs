@@ -352,3 +352,19 @@ test("卡牌特效映射指向随包提供的图集和骨骼文件", async () =>
 		assert.ok(readFileSync(file("assets/animation/" + key + ".skel")).length);
 	}
 });
+
+test('普通共享特效恢复旧版配置比例，设备缩放不再重复缩小',async t=>{
+ const oldLib=globalThis.lib,oldGame=globalThis.game;
+ globalThis.lib={device:'android'};globalThis.game={deviceZoom:.5,documentZoom:.9};window.documentZoom=.9;
+ t.after(()=>{globalThis.lib=oldLib;globalThis.game=oldGame;window.documentZoom=1;});
+ const player=new HTMLElement('player');
+ const handles=[ap.playSpine({name,loop:true},{scale:1,parent:player}),ap.playSpine({name,loop:true},{scale:1})];
+ await flush();
+ try {
+  for(const h of handles){
+   const node=ap.records.get(h.id).nodes[0];
+   assert.equal(node.scale,1);
+   assert.equal(node._scaleWithDocumentZoom,true);
+  }
+ } finally{for(const h of handles)ap.stopSpine(h);}
+});

@@ -161,7 +161,7 @@ export const dynamicSkin = {
  */
 export const dynamicSkinOutcrop = {
 	name: "动皮露头",
-	intro: "开启后动态皮肤使用「露头样式」所选的样式；未选择露头样式时使用十周年样式",
+	intro: "开启后动态皮肤在武将牌上方显示露头圆弧，与静皮露头样式无关",
 	init: false,
 	update: onDynamicSkinOutcropUpdate,
 };

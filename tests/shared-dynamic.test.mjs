@@ -56,6 +56,12 @@ shared.upperRenderer = Object.assign(Object.create(SpineRenderer.prototype), {
   async createSpineNode() { return new SpineNode({}, null, {}, {}); },
 });
 
+shared.createPreviewRenderer = canvas => Object.assign(Object.create(SpineRenderer.prototype), {
+  containers: [], canvas, start() {}, _setupAnimation() {}, destroy() {},
+  async loadSpineAssets() { return true; },
+  async createSpineNode() { return new SpineNode({}, null, {}, {}); },
+});
+
 function createPlayer() {
   const player = new Element();
   player.classList.add('player');
@@ -116,6 +122,30 @@ test('原位换肤、双槽同时停止与重新播放互不干扰', async () =>
   assert.equal(decadeUI.CUR_DYNAMIC, 1);
 });
 
+test('独立预览的画布挂在预览自身层级，并独立回收，不影响对局画布', () => {
+  const preview = new Element();
+  const player = createPlayer();
+  player.playDynamic('battle');
+  let disposed = 0;
+  const original = shared.createPreviewRenderer;
+  shared.createPreviewRenderer = canvas => Object.assign(Object.create(SpineRenderer.prototype), {
+    containers: [], canvas, start() {}, _setupAnimation() {}, destroy() { disposed++; },
+    async loadSpineAssets() { return true; },
+    async createSpineNode() { return new SpineNode({}, null, {}, {}); },
+  });
+  try {
+    const handle = shared.playDynamicTo(preview, 'preview');
+    const state = shared.playerStates.get(preview);
+    assert.notEqual(state.renderer, shared.upperRenderer);
+    assert.equal(state.renderer.canvas.parentNode, preview.$dynamicWrap);
+    assert.equal(state.api.renderer, state.renderer);
+    handle.stop();
+    assert.equal(disposed, 1);
+    assert.equal(shared.playerStates.has(player), true);
+    assert.equal(shared.upperRenderer.containers.length, 7);
+  } finally { shared.createPreviewRenderer = original; }
+});
+
 test('预览可先播放再挂载，移除时回收，旧句柄不会销毁新预览', () => {
   const preview = new Element();
   preview.isConnected = false;
@@ -135,7 +165,7 @@ test('预览可先播放再挂载，移除时回收，旧句柄不会销毁新�
   assert.equal(frames.size, 0);
 });
 
-test('125% 缩放下切换兼容模式时，容器和骨骼同步切换坐标单位', async () => {
+test('125% 缩放下切换兼容模式时，真实视觉坐标和骨骼比例保持不变', async () => {
   game.documentZoom = 1.25;
   ui.arena = Object.assign(new Element(), { clientWidth: 800, clientHeight: 720, rect: { left: 25, top: 15, width: 1000, height: 900 } });
   const canvas = Object.assign(shared.upperRenderer.canvas, { clientWidth: 800, clientHeight: 720, rect: { left: 0, top: 0, width: 1000, height: 900 } });
@@ -147,15 +177,20 @@ test('125% 缩放下切换兼容模式时，容器和骨骼同步切换坐标单
   const state = shared.playerStates.get(player);
   const node = state.records.primary.nodes[0];
   assert.deepEqual([state.rect.left, state.rect.width, node._baseScale], [150, 120, 1.25]);
-  lib.config.extension_十周年UI_dynamicSkinZoomCompat = true;
-  refreshSharedDynamicZoomCompatibility();
-  assert.deepEqual([state.rect.left, state.rect.width, node._baseScale], [120, 96, 1]);
-  // 皮肤切换已将 DOMRect 除以 documentZoom，窗口尺寸仍是视觉像素。
+  // 模拟原生 getter 不可用且皮肤切换已将 DOMRect 除以 documentZoom。
   ui.arena.rect = { left: 20, top: 12, width: 800, height: 720 };
   canvas.rect = { left: 0, top: 0, width: 800, height: 720 };
   player.$dynamicWrap.rect = { left: 120, top: 160, width: 96, height: 144 };
-  tick();
-  assert.deepEqual([canvas.style.left, canvas.style.width, state.rect.left, state.rect.width], ['-20px', '800px', 120, 96]);
+  lib.config.extension_十周年UI_dynamicSkinZoomCompat = true;
+  refreshSharedDynamicZoomCompatibility();
+  assert.deepEqual([state.rect.left, state.rect.width, node._baseScale], [150, 120, 1.25]);
+  assert.deepEqual([canvas.style.left, canvas.style.width], ['-20px', '800px']);
+  ui.arena.rect = { left: 25, top: 15, width: 1000, height: 900 };
+  canvas.rect = { left: 0, top: 0, width: 1000, height: 900 };
+  player.$dynamicWrap.rect = { left: 150, top: 200, width: 120, height: 180 };
+  lib.config.extension_十周年UI_dynamicSkinZoomCompat = false;
+  refreshSharedDynamicZoomCompatibility();
+  assert.deepEqual([state.rect.left, state.rect.width, node._baseScale], [150, 120, 1.25]);
 });
 
 test('动皮与背景各自传递版本和格式，兼容旧版 alpha 与 filpX 字段', async t => {
@@ -291,4 +326,155 @@ test('换肤选择器按主副将过滤暗将，包括首选玩家', async t => 
   p.classList.add('unseen2');
   tools.openSelector(p);
   assert.deepEqual(buttons.map(b => b.dataset.character).filter(Boolean), []);
+});
+
+test('unchanged idle layout does not rewrite every visibility transform per player per frame', async () => {
+  const p1 = createPlayer(), p2 = createPlayer();
+  p1.offsetParent = p2.offsetParent = document.body;
+  p1.playDynamic({name:'same-skin'});
+  p2.playDynamic({name:'same-skin'});
+  await flush();
+  const states = [p1,p2].map(p => shared.playerStates.get(p));
+  for(const state of states) shared.updatePlayerLayout(state,true);
+  let writes=0;
+  for(const state of states) for(const key of ['root','background1','background2','avatar1','avatar2']){
+    const c=state[key],old=c.setVisible;
+    c.setVisible=function(v){writes++;return old.call(this,v)};
+  }
+  for(let frame=0;frame<60;frame++) for(const state of states) shared.updatePlayerLayout(state,false);
+  assert.equal(writes,0);
+  assert.equal(states[0].api.primary.name, states[1].api.primary.name);
+  assert.notEqual(states[0].api.id,states[1].api.id);
+});
+
+test('手杀动皮露头沿用旧版188px canvas高度，不借用静皮露头选项',async t=>{
+ const p=createPlayer();p.offsetParent=document.body;
+ const oldStyle=decadeUI.config.newDecadeStyle;
+ const oldOutcrop=decadeUI.config.dynamicSkinOutcrop;
+ t.after(()=>{decadeUI.config.newDecadeStyle=oldStyle;decadeUI.config.dynamicSkinOutcrop=oldOutcrop;delete lib.config.extension_十周年UI_outcropSkin;delete lib.config.extension_十周年UI_dynamicSkinOutcrop;});
+ decadeUI.config.newDecadeStyle='off';
+ lib.config.extension_十周年UI_newDecadeStyle='off';
+ lib.config.extension_十周年UI_dynamicSkinOutcrop=true;
+ lib.config.extension_十周年UI_outcropSkin='off';
+ const {onDynamicSkinOutcropUpdate}=await import('../src/config/handlers/appearance-handlers.js');
+ onDynamicSkinOutcropUpdate();
+ p.playDynamic({name:'hero'});
+ await flush();
+ p.$dynamicWrap.clientHeight=180;p.$dynamicWrap.rect={left:150,top:200,width:120,height:180};
+ const s=shared.playerStates.get(p);
+ shared.updatePlayerLayout(s,true);
+ assert.equal(s.rect.height,188);
+ const expected=s.rect.height;
+ lib.config.extension_十周年UI_outcropSkin='shousha';onDynamicSkinOutcropUpdate();
+ shared.updatePlayerLayout(s,true);
+ assert.equal(s.rect.height,expected);
+ assert.equal(s.avatarLayer.mask.type,'lutou');
+ lib.config.extension_十周年UI_dynamicSkinOutcrop=false;onDynamicSkinOutcropUpdate();
+ s.api.outcropMask=decadeUI.config.dynamicSkinOutcrop;
+ assert.equal(s.rect.height,180);
+});
+
+test('千幻开局传 false（手杀样式）不能覆盖对局动皮露头总开关',async t=>{
+ const old=decadeUI.config.dynamicSkinOutcrop;
+ t.after(()=>{decadeUI.config.dynamicSkinOutcrop=old;});
+ decadeUI.config.dynamicSkinOutcrop=true;
+ const p=createPlayer();p.offsetParent=document.body;
+ p.playDynamic({name:'hero'},false,false);
+ await flush();
+ const s=shared.playerStates.get(p);
+ assert.equal(s.outcropMask,true);
+});
+
+test('千幻 POSITION 先发消息后注册监听，仍收到可保存的默认参数',async t=>{
+ const p=createPlayer();p.doubleAvatar=false;p.offsetParent=document.body;
+ p.playDynamic({name:'hero',beijing:{name:'bg',scale:0.7}});
+ const s=shared.playerStates.get(p),r=s.renderer;
+ delete r.onmessage;t.after(()=>delete r.onmessage);
+ const msg={id:s.legacyId,skinID:s.api.primary.id};
+ const reply=[];
+ t.mock.method(r,'createSpineNode',async (filename,meta)=>new SpineNode({},null,{},meta));
+ assert.equal(shared.handleLegacyRendererMessage({...msg,message:'POSITION',mode:'daiji'}),true);
+ r.onmessage=e=>{if(e.data.type==='position')reply.push(e.data)};
+ await flush();
+ assert.deepEqual(reply.at(-1),{id:s.legacyId,type:'position',x:[0,0.5],y:[0,0.5],scale:1,angle:0});
+ assert.equal(shared.handleLegacyRendererMessage({...msg,message:'POSITION',mode:'beijing'}),true);
+ await flush();
+ assert.equal(reply.at(-1).scale,0.7);
+ assert.equal(reply.at(-1).scale.toFixed(3),'0.700');
+});
+
+test('千幻背景缩放和位移只影响背景节点，两个轴同步，待机不变',async ()=>{
+ const p=createPlayer();p.doubleAvatar=false;p.offsetParent=document.body;
+ p.playDynamic({name:'hero',scale:1.2,beijing:{name:'bg',scale:0.7}});
+ await flush();
+ const s=shared.playerStates.get(p), rec=s.records.primary, msg={id:s.legacyId,skinID:s.api.primary.id};
+ // 测试 stub 不复制 meta；设置与真实 SpineNode 相同的初始值。
+ const bg=rec.nodes.find(n=>n._decadeDynamicLayer==='background'), fg=rec.nodes.find(n=>n!==bg);
+ bg.scale=bg.scaleX=bg.scaleY=0.7;fg.scale=fg.scaleX=fg.scaleY=1.2;
+ assert.equal(shared.handleLegacyRendererMessage({...msg,message:'ADJUST',mode:'beijing',scale:0.9,x:[0,0.7],angle:12}),true);
+ assert.equal(bg.scale,0.9);assert.equal(bg.scaleX,0.9);assert.equal(bg.scaleY,0.9);
+ assert.deepEqual(bg._origMeta.x,[0,0.7]);assert.equal(bg.angle,12);
+ assert.equal(fg.scale,1.2);assert.equal(fg.angle,0);
+});
+
+test('手杀人物与动态背景遮罩必须共用武将牌圆顶的实际边界',async t=>{
+ const p=createPlayer();p.offsetParent=document.body;p.doubleAvatar=false;
+ const oldStyle=decadeUI.config.newDecadeStyle,oldOutcrop=decadeUI.config.dynamicSkinOutcrop;
+ t.after(()=>{decadeUI.config.newDecadeStyle=oldStyle;decadeUI.config.dynamicSkinOutcrop=oldOutcrop;});
+ decadeUI.config.newDecadeStyle='off';decadeUI.config.dynamicSkinOutcrop=true;
+ p.playDynamic({name:'hero',beijing:{name:'bg'}});
+ await flush();p.$dynamicWrap.clientHeight=180;p.$dynamicWrap.rect={left:150,top:200,width:120,height:180};
+ const s=shared.playerStates.get(p);shared.updatePlayerLayout(s,true);
+ assert.equal(s.rect.height,188);
+ assert.equal(s.avatarLayer.mask.y,8);assert.equal(s.avatarLayer.mask.height,180);
+ assert.equal(s.backgroundLayer.mask.y,0);assert.equal(s.backgroundLayer.mask.height,180);
+});
+
+test('八个可见席位每一布局帧仅做一次全局透明度扫描', async t=>{
+ for(let i=0;i<8;i++){const p=createPlayer();p.offsetParent=document.body;p.playDynamic({name:'hero'+i});}
+ await flush();const scan=t.mock.method(shared,'updateCanvasOpacityState');
+ tick();
+ assert.equal(scan.mock.callCount(),1);
+});
+
+test('已换下的皮肤不会把 POSITION 回执交给新皮肤',async t=>{
+ const p=createPlayer();p.offsetParent=document.body;p.playDynamic({name:'old'});
+ const s=shared.playerStates.get(p);const r=s.renderer;const received=[];
+ r.onmessage=e=>{if(e.data.type==='position')received.push(e.data)};t.after(()=>delete r.onmessage);
+ shared.handleLegacyRendererMessage({message:'POSITION',mode:'daiji',id:s.legacyId,skinID:s.api.primary.id});
+ p.playDynamic({name:'new'});
+ await flush();
+ assert.equal(received.length,0);
+});
+
+test('初次加载过程中编辑的位置必须应用到后来挂载的背景',async t=>{
+ const p=createPlayer();p.offsetParent=document.body;p.doubleAvatar=false;
+ const renderer=shared.upperRenderer;
+ let proceed;
+ t.mock.method(renderer,'createSpineNode',async (filename,meta)=>{
+  if(filename.endsWith('/bg'))await new Promise(resolve=>proceed=resolve);
+  return new SpineNode({},null,{},meta);
+ });
+ p.playDynamic({name:'hero',beijing:{name:'bg',scale:0.7}});
+ await flush();
+ const s=shared.playerStates.get(p);assert.ok(proceed);
+ shared.handleLegacyRendererMessage({message:'RESIZE',mode:'beijing',id:s.legacyId,skinID:s.api.primary.id,scale:0.9,x:[0,.6],angle:15});
+ proceed();await flush();
+ const n=s.records.primary.nodes.find(n=>n._decadeDynamicLayer==='background');
+ assert.equal(n.scale,0.9);assert.equal(n.scaleY,0.9);assert.equal(n.angle,15);assert.deepEqual(n._origMeta.x,[0,.6]);
+});
+
+test('千幻子琪版旧式 RESIZE dybg:true 只调整背景，不改变待机', async () => {
+  const p=createPlayer();p.doubleAvatar=false;p.offsetParent=document.body;
+  p.playDynamic({name:'hero',scale:1.2,beijing:{name:'bg',scale:0.7}});
+  await flush();
+  const s=shared.playerStates.get(p), rec=s.records.primary;
+  const bg=rec.nodes.find(n=>n._decadeDynamicLayer==='background'), fg=rec.nodes.find(n=>n!==bg);
+  bg.scale=bg.scaleX=bg.scaleY=0.7;fg.scale=fg.scaleX=fg.scaleY=1.2;
+  // 千幻子琪版 extension/content.js:6029-6035 的实际消息形状。
+  const data={message:'RESIZE',id:p.dynamic.id,scale:0.71,player:{x:150,y:520,width:120,height:180},zhu:true,dybg:true};
+  assert.equal(shared.handleLegacyRendererMessage(data),true);
+  assert.equal(bg.scale,0.71);assert.equal(bg.scaleY,0.71);assert.equal(fg.scale,1.2);
+  assert.equal(shared.handleLegacyRendererMessage({...data,scale:1.21,dybg:undefined}),true);
+  assert.equal(fg.scale,1.21);assert.equal(bg.scale,0.71);
 });

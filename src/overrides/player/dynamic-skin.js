@@ -57,6 +57,7 @@ function playerPlayDynamic(sprite, isDeputy, outcropMask, ignoreClip) {
 	isDeputy = isDeputy === true;
 	const skin = normalizeLegacyDynamicSkin(sprite, ignoreClip);
 	const sharedRenderer = getSharedDynamicRenderer();
+	installDynamicSeatCounter();
 	if (this.dynamic && !this.dynamic._decadeSharedDynamic) {
 		try {
 			this.dynamic.stopAll?.();
@@ -70,7 +71,8 @@ function playerPlayDynamic(sprite, isDeputy, outcropMask, ignoreClip) {
 	if (!sharedRenderer.play(this, skin, isDeputy)) return;
 	const state = sharedRenderer.getPlayerState(this);
 	this.dynamic = state.api;
-	if (outcropMask != null) state.api.outcropMask = outcropMask;
+	// 千幻旧初始化把手杀样式的露头参数固定为 false；对局必须以十周年总开关为准。
+	if (state.ownsRenderer && outcropMask != null) state.api.outcropMask = outcropMask;
 	if (!state.counted && this.classList.contains("player") && window.decadeUI) {
 		state.counted = true;
 		decadeUI.CUR_DYNAMIC = (decadeUI.CUR_DYNAMIC ?? 0) + 1;
@@ -131,6 +133,7 @@ function applyDynamicSlots(resume) {
 	const names = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
 	const qhly = typeof game.qhly_changeDynamicSkin === "function";
 	if (qhly) {
+		ensureQhlyChangeSkinGuard();
 		// 千幻决定选哪张皮（也可以选择静态皮）；只接管最终播放接口。
 		defineSharedEntries(this);
 		lib.qhly_playdynamic = playerPlayDynamic;
@@ -177,7 +180,51 @@ function defineSharedEntries(target) {
 		});
 	}
 }
+// 千幻新动皮分支会自行 CUR_DYNAMIC++；共享播放入口已计数。
+// 只统计实际存活的共享席位及尚未迁移的旧对局播放器，独立预览不占席位。
+function countDynamicSeats() {
+	const shared = getSharedDynamicRenderer();
+	const counted = new Set([...shared.activeStates].filter(state => state.counted).map(state => state.player));
+	for (const player of [...(game.players || []), ...(game.dead || [])]) {
+		if (player?.dynamic && !player.dynamic._decadeSharedDynamic && (player.dynamic.primary || player.dynamic.deputy)) counted.add(player);
+	}
+	return counted.size;
+}
+// 旧千幻 init/reinit 直接对 CUR_DYNAMIC 增减，不经过换肤守卫。
+// 由活跃实例推导席位数，兼容外部旧写入但不允许重复增减污染预算。
+function installDynamicSeatCounter() {
+	const dui = window.decadeUI;
+	if (!dui) return;
+	const descriptor = Object.getOwnPropertyDescriptor(dui, "CUR_DYNAMIC");
+	if (descriptor?.get === countDynamicSeats || descriptor?.configurable === false) return;
+	Object.defineProperty(dui, "CUR_DYNAMIC", {
+		configurable: true, enumerable: true, get: countDynamicSeats, set() {},
+	});
+}
+function reconcileDynamicCount() {
+	installDynamicSeatCounter();
+	const dui = window.decadeUI;
+	if (dui && Object.getOwnPropertyDescriptor(dui, "CUR_DYNAMIC")?.get !== countDynamicSeats) {
+		dui.CUR_DYNAMIC = countDynamicSeats();
+	}
+}
+function ensureQhlyChangeSkinGuard() {
+	const changeSkin = game.qhly_changeDynamicSkin;
+	if (typeof changeSkin === "function" && !changeSkin._decadeGuarded) {
+		const guarded = function (target, ...args) {
+			if (!isDynamicSkinEnabled() && (typeof target === "string" || !canPlayDynamic(target))) return;
+			// 独立预览可能缓存了初始化前的旧播放闭包。与对局使用同一入口，
+			// 但预览画布保持在自己的 DOM 层级。
+			if (target instanceof Element) defineSharedEntries(target);
+			try { return changeSkin.call(this, target, ...args); }
+			finally { reconcileDynamicCount(); }
+		};
+		guarded._decadeGuarded = true;
+		game.qhly_changeDynamicSkin = guarded;
+	}
+}
 function setupDynamicSkinOutHook() {
+	installDynamicSeatCounter();
 	const suspended = new WeakMap();
 	const proto = lib.element.player;
 	const originalOut = proto.out;
@@ -219,15 +266,7 @@ function setupDynamicSkinOutHook() {
 		lib.qhly_stopdynamic = playerStopDynamic;
 		// 千幻 5.2.1T 在调用 playDynamic 后会直接操作 dynamic 和 $dynamicWrap。
 		// 关闭时在它开始换肤前返回，避免对未创建的槽位继续写入背景。
-		const changeSkin = game.qhly_changeDynamicSkin;
-		if (typeof changeSkin === "function" && !changeSkin._decadeGuarded) {
-			const guarded = function (target, ...args) {
-				if (!isDynamicSkinEnabled() && (typeof target === "string" || !canPlayDynamic(target))) return;
-				return changeSkin.call(this, target, ...args);
-			};
-			guarded._decadeGuarded = true;
-			game.qhly_changeDynamicSkin = guarded;
-		}
+		ensureQhlyChangeSkinGuard();
 		defineSharedEntries(lib.element.player);
 		for (const player of game.players || []) {
 			const oldDynamic = player.dynamic;
@@ -253,6 +292,7 @@ function setupDynamicSkinOutHook() {
 				if (deputy) playerPlayDynamic.call(player, deputy.player || deputy, true);
 			}
 		}
+		reconcileDynamicCount();
 	};
 	lib.arenaReady?.push?.(() => setTimeout(restoreSharedDynamicEntry, 0));
 }

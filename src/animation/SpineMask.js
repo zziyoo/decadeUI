@@ -10,6 +10,10 @@
  * 遮罩通过 WebGL scissor 裁剪或 Canvas2D + WebGL 纹理混合实现
  */
 
+import { CLIP_PATHS } from "../core/constants.js";
+
+const MOBILE_OUTCROP_PATH = CLIP_PATHS.find(({ id }) => id === "mobile-dskin-bg-clip").d;
+
 class SpineMask {
   /**
    * 创建矩形遮罩
@@ -247,55 +251,12 @@ static _drawComplexOutcropPlayerPath(path, w, h,r=0.07) {
   }
 
   // 移动版遮罩路径
-  static _drawMobileOutcropPlayerPath(path, w, h, radiusRatio = 0.07) {
-    // 四个角统一按宽度计算；默认半径为 0.07 * w。
-    const radius = Math.min(w * radiusRatio, w / 2, h / 2);
-
-    // ========== 弧形顶可调参数 ==========
-    const topPeakX = 0.5;        // 顶点横向位置：0=最左，1=最右
-    const topPeakY = 0.1;           // 顶点纵向位置：像素，数值越大越靠下
-    const topArcDrop = h * 0.05;  // 两侧肩部比顶点低多少，越大弧顶越高
-    const topCurveTension = 1;    // 弧顶靠近顶点处的控制柄长度系数
-    // ====================================
-
-    const shoulderY = Math.min(topPeakY + topArcDrop, h - radius * 2);
-    const sideJoinY = shoulderY + radius;
-    const peakX = Math.max(0, Math.min(w * topPeakX, w));
-    // 控制柄按弧顶高度计算，避免横向跨度较大时把弧顶拉成平台。
-    const topCurveHandle = Math.max(0, topArcDrop * topCurveTension);
-
-    // 从左下角开始，沿顺时针方向绘制完整封闭路径。
-    path.moveTo(radius, h);
-
-    // 下边与右下圆角。
-    path.lineTo(w - radius, h);
-    path.quadraticCurveTo(w, h, w, h - radius);
-
-    // 右侧边直接接入弧顶；第一个控制点保持竖向切线。
-    path.lineTo(w, sideJoinY);
-    path.bezierCurveTo(
-      w,
-      shoulderY,
-      Math.min(w, peakX + topCurveHandle),
-      topPeakY,
-      peakX,
-      topPeakY
-    );
-
-    // 弧顶顶点直接接入左侧边；最后一个控制点同样保持竖向切线。
-    path.bezierCurveTo(
-      Math.max(0, peakX - topCurveHandle),
-      topPeakY,
-      0,
-      shoulderY,
-      0,
-      sideJoinY
-    );
-
-    // 左侧边与左下圆角。
-    path.lineTo(0, h - radius);
-    path.quadraticCurveTo(0, h, radius, h);
-    path.closePath();
+  static _drawMobileOutcropPlayerPath(path, w, h) {
+    // 直接复用 DOM 裁剪路径（包括浏览器的曲线路径解析和抗锯齿），
+    // 共享画布与旧版武将牌使用完全一致的归一化轮廓。
+    const transform = new DOMMatrix();
+    transform.scaleSelf(w, h);
+    path.addPath(new Path2D(MOBILE_OUTCROP_PATH), transform);
   }
 
   /**
@@ -436,7 +397,9 @@ static _drawComplexOutcropPlayerPath(path, w, h,r=0.07) {
 
       // 移动版
       case 'off': {
-        const normalMask = SpineMask.rect(0, h*0.08, w, h*0.92, 0.07 * w);
+        // 手杀容器已按实际高度定位（旧版 canvas 填满 dynamic-wrap）。
+        // 不再依据武将牌高度额外扣掉顶部，避免露头圆弧中出现透明横带。
+        const normalMask = SpineMask.rect(x, y, w, h, 0.07 * w);
         return normalMask;
       }
 

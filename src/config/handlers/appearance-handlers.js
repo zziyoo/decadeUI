@@ -82,7 +82,6 @@ export function onOutcropSkinClick(item) {
 	game.saveConfig("extension_十周年UI_outcropSkin", item);
 	if (window.decadeUI) {
 		ui.arena.dataset.outcropSkin = item;
-		onDynamicSkinOutcropUpdate();
 		decadeUI.clearOutcropCache?.();
 		const players = [...(game.players || []), ...(game.dead || [])];
 		players.forEach(player => {
@@ -105,7 +104,6 @@ export function onOutcropSkinUpdate() {
 	if (!window.decadeUI) return;
 	const style = lib.config.extension_十周年UI_outcropSkin;
 	ui.arena.dataset.outcropSkin = style;
-	onDynamicSkinOutcropUpdate();
 	decadeUI.updateAllOutcropAvatars?.(style);
 }
 
@@ -211,10 +209,9 @@ export function onDynamicBackgroundClick(value) {
  */
 export function onDynamicSkinOutcropUpdate() {
 	if (!window.decadeUI) return;
-	// 「动皮露头」是独立开关；「露头样式」只决定样式（未选择时用十周年样式）。
+	// 动皮露头与静皮露头独立；圆弧按当前界面样式绘制。
 	const toggled = !!lib.config.extension_十周年UI_dynamicSkinOutcrop;
-	const configured = lib.config.extension_十周年UI_outcropSkin;
-	const enable = toggled ? (configured && configured !== "off" ? configured : "shizhounian") : false;
+	const enable = toggled;
 	decadeUI.config.dynamicSkinOutcrop = enable;
 	if (ui.arena) ui.arena.dataset.dynamicSkinOutcrop = toggled ? "on" : "off";
 	[...(game.players || []), ...(game.dead || [])].forEach(player => {

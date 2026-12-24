@@ -30,7 +30,7 @@ class Player extends Box {
   name1='first'; name2='second'; doubleAvatar=true;
   playDynamic=playerPlayDynamic; stopDynamic=playerStopDynamic;
 }
-lib.element={player:Player.prototype}; setupDynamicSkinOutHook();
+lib.element={player:Player.prototype}; lib.arenaReady=[]; setupDynamicSkinOutHook();
 
 afterEach(()=>{for(const s of [...shared.activeStates])s.api.destroy();delete game.qhly_changeDynamicSkin;decadeUI.config.dynamicSkin=true;delete decadeUI.dynamicSkin;});
 test('QHLY selects the actual skin and may leave a slot static, even without a local catalog',()=>{
@@ -120,4 +120,60 @@ test('千幻 5.2.1T 对没有动皮目录的武将保持静态，不调用会报
   game.qhly_changeDynamicSkin = (_, unused, name) => calls.push(name);
   playerApplyDynamicSkin.call(p);
   assert.deepEqual(calls, ['second']);
+});
+
+
+test('千幻换肤入口使用共享播放方法，即使预览保留了旧闭包', async t => {
+  const box=new Box();
+  box.playDynamic=()=>assert.fail('old preview closure');
+  box.stopDynamic=()=>assert.fail('old preview stop closure');
+  const factory=t.mock.method(shared,'createPreviewRenderer',canvas=>Object.assign(Object.create(SpineRenderer.prototype),{
+    containers:[],canvas,start(){},destroy(){},async loadSpineAssets(){return false},
+  }));
+  game.qhly_changeDynamicSkin=(target)=>target.playDynamic('preview');
+  lib.arenaReady.at(-1)();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  game.qhly_changeDynamicSkin(box);
+  assert.equal(box.playDynamic,playerPlayDynamic);
+  assert.equal(factory.mock.calls.length,1);
+  assert.equal(box.dynamic.primary.name,'preview');
+  box.stopDynamic();
+});
+
+test('千幻新版分支额外增加计数时，相同角色四个席位独立播放并停止后归零', async t => {
+  const players=Array.from({length:4},()=>Object.assign(new Player(),{doubleAvatar:false}));
+  for(const p of players)p.classList.add('player');
+  game.players=players;
+  decadeUI.CUR_DYNAMIC=0;decadeUI.MAX_DYNAMIC=4;
+  t.after(()=>{delete game.players;delete decadeUI.MAX_DYNAMIC;decadeUI.CUR_DYNAMIC=0});
+  game.qhly_changeDynamicSkin=(target,_,name,deputy)=>{
+    target.playDynamic({name:'same-skin'},deputy);
+    // Both authorized QHLY packages increment after the shared call.
+    decadeUI.CUR_DYNAMIC++;
+  };
+  lib.arenaReady.at(-1)();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  for(const p of players)playerApplyDynamicSkin.call(p);
+  assert.equal(players.filter(p=>p.dynamic?.primary?.name==='same-skin').length,4);
+  assert.equal(decadeUI.CUR_DYNAMIC,4);
+  for(const p of players)p.stopDynamic();
+  assert.equal(decadeUI.CUR_DYNAMIC,0);
+});
+
+test('千幻开局旧初始化独立重复计数，八个同角色仍可全部播放，停止归零', t=>{
+  const players=Array.from({length:8},()=>Object.assign(new Player(),{doubleAvatar:false}));
+  game.players=players;decadeUI.MAX_DYNAMIC=10;
+  t.after(()=>{delete game.players;delete decadeUI.MAX_DYNAMIC});
+  for(const p of players){
+    p.classList.add('player');
+    // QHLY qhly_init bypasses qhly_changeDynamicSkin entirely.
+    if(decadeUI.CUR_DYNAMIC<decadeUI.MAX_DYNAMIC){
+      p.playDynamic({name:'same-skin'});
+      decadeUI.CUR_DYNAMIC++;
+    }
+  }
+  assert.equal(players.filter(p=>p.dynamic?.primary).length,8);
+  assert.equal(decadeUI.CUR_DYNAMIC,8);
+  for(const p of players){p.stopDynamic();decadeUI.CUR_DYNAMIC--;}
+  assert.equal(decadeUI.CUR_DYNAMIC,0);
 });

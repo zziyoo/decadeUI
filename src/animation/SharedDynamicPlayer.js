@@ -12,9 +12,12 @@ export function isDynamicSkinEnabled() {
 	return value === true || value === "on";
 }
 
-// 对局和独立的皮肤预览使用同一渲染器，只有场上角色受总开关约束。
+// 对局共享画布，独立预览必须处于预览节点自己的层叠上下文。
+function isBattleTarget(target) {
+	return target?.classList?.contains("player") || game.players?.includes(target) || game.dead?.includes(target) || lib.element?.player?.isPrototypeOf?.(target);
+}
 export function canPlayDynamic(target) {
-	return isDynamicSkinEnabled() || !(target?.classList?.contains("player") || game.players?.includes(target) || game.dead?.includes(target));
+	return isDynamicSkinEnabled() || !isBattleTarget(target);
 }
 
 export function isDynamicSlotHidden(player, deputy) {
@@ -30,9 +33,10 @@ function isDynamicZoomCompatibilityEnabled() {
 
 const DESIGN_WIDTH = 130;
 const DESIGN_HEIGHT = DESIGN_WIDTH * 1.35;
+// Legacy player1/3–7 canvas was 200 CSS px high; player2 (手杀) was 188.
 const outcropConfigs = {
-	shizhounian: { extraTopRatio: 12 / 180, mask: "shizhounian" },
-	shousha: { extraTopRatio: 27 / 180, mask: "shousha" },
+	shizhounian: { canvasHeight: 200, extraTopRatio: 12 / 180 },
+	shousha: { canvasHeight: 188, extraTopRatio: 12 / 180 },
 };
 
 function getSharedDynamicRenderer() {
@@ -47,6 +51,34 @@ function isExternalPath(path) {
 function cloneSprite(sprite) {
 	if ("string" == typeof sprite) return { name: sprite };
 	return { ...(sprite || {}) };
+}
+
+// 旧编辑器的 POSITION 回执要求 x/y 为数值二元组，scale/angle 为有限数。
+function editablePosition(value, fallback = 0.5) {
+	if (Array.isArray(value)) return [Number.isFinite(value[0]) ? value[0] : 0, Number.isFinite(value[1]) ? value[1] : fallback];
+	return [0, Number.isFinite(value) ? value : fallback];
+}
+
+function getEditableLayer(record, mode) {
+	if (!record) return null;
+	const handle = record.handle;
+	const player = handle.player || handle;
+	const background = mode === "beijing";
+	if (mode && mode !== "daiji" && !background) return null;
+	const config = background ? (handle.beijing || player.beijing) : handle;
+	if (!config || typeof config !== "object") return null;
+	const node = record.nodes.find(n => !!(n._decadeDynamicLayer === "background") === background);
+	return { config, player, node, background };
+}
+
+function getEditablePosition({ config, node }) {
+	const scale = node?.scale ?? config.scale;
+	return {
+		x: editablePosition(node?._origMeta?.x ?? config.x),
+		y: editablePosition(node?._origMeta?.y ?? config.y),
+		scale: Number.isFinite(scale) ? scale : Array.isArray(scale) ? Math.max(Number.isFinite(scale[0]) ? scale[0] : 1, Number.isFinite(scale[1]) ? scale[1] : 1) : 1,
+		angle: Number.isFinite(node?.angle) ? node.angle : Number.isFinite(config.angle ?? config.rotation) ? (config.angle ?? config.rotation) : 0,
+	};
 }
 
 function getDynamicAlphaMeta(sprite) {
@@ -72,7 +104,7 @@ function applyDoubleAvatarOffset(sprite, isDeputy) {
 
 function getDynamicOutcropConfig(style) {
 	if (!style || style === "off") return null;
-	return outcropConfigs[style] || outcropConfigs.shizhounian;
+	return getCurrentUiStyle() === "off" ? outcropConfigs.shousha : outcropConfigs.shizhounian;
 }
 
 function getCurrentUiStyle() {
@@ -89,19 +121,31 @@ function getDocumentZoom() {
 	return 1;
 }
 
-function getCanvasLocalRect(rect, canvas, zoomScale) {
-	// 原生 DOMRect 是视觉像素。开启兼容时，皮肤切换已除过 documentZoom，
-	// 只需消除画布自身的缩放。容器位置、大小和骨骼必须共用同一坐标系。
-	const canvasRect = canvas.getBoundingClientRect();
-	const canvasWidth = canvas.clientWidth || canvasRect.width || 1;
-	const canvasHeight = canvas.clientHeight || canvasRect.height || 1;
-	const scaleX = canvasRect.width / canvasWidth / zoomScale || 1;
-	const scaleY = canvasRect.height / canvasHeight / zoomScale || 1;
+// Keep the browser's original Element getter: some skin extensions patch
+// HTMLElement.prototype (including canvas) to return logical coordinates.
+// The visual rect is the shared player's only coordinate contract.
+const originalElementRect = typeof Element !== "undefined" &&
+	typeof Element.prototype.getBoundingClientRect === "function" &&
+	Function.prototype.toString.call(Element.prototype.getBoundingClientRect).includes("[native code]")
+	? Element.prototype.getBoundingClientRect : null;
+
+function getVisualRect(element) {
+	if (originalElementRect) return originalElementRect.call(element);
+	const rect = element.getBoundingClientRect();
+	// Compatibility is a fallback only if the original browser getter is
+	// already unavailable (e.g. Element.prototype was patched before loading).
+	if (!isDynamicZoomCompatibilityEnabled()) return rect;
+	const zoom = getDocumentZoom();
+	return { left: rect.left * zoom, top: rect.top * zoom, width: rect.width * zoom, height: rect.height * zoom };
+}
+
+function getCanvasLocalRect(rect, canvas) {
+	const canvasRect = getVisualRect(canvas);
 	return {
-		left: (rect.left - canvasRect.left) / scaleX,
-		top: (rect.top - canvasRect.top) / scaleY,
-		width: rect.width / scaleX,
-		height: rect.height / scaleY,
+		left: rect.left - canvasRect.left,
+		top: rect.top - canvasRect.top,
+		width: rect.width,
+		height: rect.height,
 	};
 }
 
@@ -131,7 +175,7 @@ class SharedDynamicRenderer {
 	}
 
 	getDynamicZoomScale() {
-		return isDynamicZoomCompatibilityEnabled() ? 1 : getDocumentZoom();
+		return getDocumentZoom();
 	}
 
 	syncDynamicNodeScale(node, zoomScale = this.getDynamicZoomScale()) {
@@ -155,16 +199,11 @@ class SharedDynamicRenderer {
 			canvas.className = "animation-player";
 			(ui.arena || document.body).appendChild(canvas);
 		}
-		this.upperRenderer = new SpineRenderer(canvas, { dprAdaptive: true });
+		this.upperRenderer = new SpineRenderer(canvas, { dprAdaptive: true, measureRect: getVisualRect });
 		// 旧十周年UI中 renderer 本身就是消息端点。兼容能力必须挂在真实
 		// renderer 上，不能只依赖 player.dynamic.renderer 外面的一层代理，
 		// 否则皮肤切换缓存或重新赋值 renderer 后 postMessage 会消失。
-		Object.defineProperty(this.upperRenderer, "postMessage", {
-			configurable: false,
-			enumerable: false,
-			writable: false,
-			value: message => this.handleLegacyRendererMessage(message),
-		});
+		this.installLegacyRendererBridge(this.upperRenderer);
 		this.upperRenderer.canvas.style.zIndex = String(layer.cssZIndex);
 		this.mountUpperCanvas();
 		window.decadeUI?.bodySensor?.addListener?.(() => {
@@ -172,6 +211,19 @@ class SharedDynamicRenderer {
 			this.upperRenderer.resized = false;
 		}, true);
 		return this.upperRenderer;
+	}
+
+	installLegacyRendererBridge(renderer) {
+		Object.defineProperty(renderer, "postMessage", {
+			configurable: false,
+			enumerable: false,
+			writable: false,
+			value: message => this.handleLegacyRendererMessage(message),
+		});
+	}
+
+	createPreviewRenderer(canvas) {
+		return new SpineRenderer(canvas, { dprAdaptive: true, measureRect: getVisualRect });
 	}
 
 	mountUpperCanvas() {
@@ -198,20 +250,18 @@ class SharedDynamicRenderer {
 			this.mountUpperCanvas();
 			return;
 		}
-		const arenaRect = arena.getBoundingClientRect();
+		const arenaRect = getVisualRect(arena);
 		const arenaWidth = arena.clientWidth || arenaRect.width || 1;
 		const arenaHeight = arena.clientHeight || arenaRect.height || 1;
 		const scaleX = arenaRect.width / arenaWidth || 1;
 		const scaleY = arenaRect.height / arenaHeight || 1;
-		// 兼容模式只改变 DOMRect 的单位，窗口的宽高仍是视觉像素。
-		const viewportZoom = isDynamicZoomCompatibilityEnabled() ? getDocumentZoom() : 1;
 		const viewportWidth = window.innerWidth || document.documentElement.clientWidth || arenaRect.width;
 		const viewportHeight = window.innerHeight || document.documentElement.clientHeight || arenaRect.height;
 		const nextBounds = {
 			left: -arenaRect.left / scaleX,
 			top: -arenaRect.top / scaleY,
-			width: viewportWidth / scaleX / viewportZoom,
-			height: viewportHeight / scaleY / viewportZoom,
+			width: viewportWidth / scaleX,
+			height: viewportHeight / scaleY,
 		};
 		const boundsKey = `${nextBounds.left}|${nextBounds.top}|${nextBounds.width}|${nextBounds.height}`;
 		if (canvas._decadeFullscreenBoundsKey === boundsKey) return;
@@ -228,13 +278,22 @@ class SharedDynamicRenderer {
 	getPlayerState(player) {
 		let state = this.playerStates.get(player);
 		if (state) return state;
-		const renderer = this.ensureUpperRenderer();
 		if (!player.$dynamicWrap) {
 			const wrap = document.createElement("div");
 			wrap.className = "decade-dynamic-wrap";
 			wrap.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;";
 			player.$dynamicWrap = wrap;
 		}
+		const ownsRenderer = !isBattleTarget(player);
+		let renderer;
+		if (ownsRenderer) {
+			const canvas = document.createElement("canvas");
+			canvas.className = "animation-player decade-preview-canvas";
+			Object.assign(canvas.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: "1" });
+			player.$dynamicWrap.appendChild(canvas);
+			renderer = this.createPreviewRenderer(canvas);
+			this.installLegacyRendererBridge(renderer);
+		} else renderer = this.ensureUpperRenderer();
 		const playerLayer = dynamicCanvasLayers.player.containers.player;
 		const root = renderer.createContainer({
 			name: "player",
@@ -284,6 +343,7 @@ class SharedDynamicRenderer {
 			wasConnected: player.isConnected,
 			player,
 			renderer,
+			ownsRenderer,
 			root,
 			backgroundLayer,
 			background1,
@@ -361,6 +421,12 @@ class SharedDynamicRenderer {
 			delete legacyPlayer.player;
 			data.player = legacyPlayer;
 		}
+		// 调整器只修改当前席位数据，不污染同角色其它实例或原始皮肤表。
+		data.player = { ...data.player };
+		if (data.beijing) {
+			data.beijing = cloneSprite(data.beijing);
+			data.player.beijing = data.beijing;
+		}
 		data.loop = data.loop ?? true;
 		const slot = isDeputy ? "deputy" : "primary";
 		const previous = state.records[slot];
@@ -384,7 +450,7 @@ class SharedDynamicRenderer {
 		const { renderer } = state;
 		if (data.beijing) {
 			const background = isDeputy ? state.background2 : state.background1;
-			this.loadLayer(renderer, background, record, cloneSprite(data.beijing), state, true);
+			this.loadLayer(renderer, background, record, data.beijing, state, true);
 		}
 		this.loadLayer(renderer, isDeputy ? state.avatar2 : state.avatar1, record, data, state).then(ok => {
 			// 加载期间可能已换肤或停止。只回滚本次主体，背景失败不应撤下有效主体。
@@ -399,8 +465,8 @@ class SharedDynamicRenderer {
 		if (target instanceof Element) return this.playDynamicTo(target, sprite, { ...options, isDeputy });
 		const renderer = this.ensureUpperRenderer();
 		const container = renderer.createContainer({ name: "dynamic", zIndex: options.zIndex ?? dynamicCanvasLayers.player.containers.player });
-		const zoom = this.getDynamicZoomScale();
-		const rect = options.rect || { left: 0, top: 0, width: (renderer.canvas.clientWidth || window.innerWidth) * zoom, height: (renderer.canvas.clientHeight || window.innerHeight) * zoom };
+		const bounds = getVisualRect(renderer.canvas);
+		const rect = options.rect || { left: 0, top: 0, width: bounds.width || window.innerWidth, height: bounds.height || window.innerHeight };
 		container.setPosition(rect.left, rect.top);
 		container.setContentSize(rect.width, rect.height);
 		const data = cloneSprite(target);
@@ -468,6 +534,12 @@ class SharedDynamicRenderer {
 			} : { ...sprite, name: filename, skelType };
 			node = await renderer.createSpineNode(filename, meta);
 			if (!node || record.cancelled) return false;
+			const pendingEdit = record.positionEdits?.[background ? "beijing" : "daiji"];
+			if (pendingEdit) {
+				Object.assign(meta, pendingEdit);
+				Object.assign(node, pendingEdit);
+				if (Number.isFinite(pendingEdit.scale)) node.scaleX = node.scaleY = pendingEdit.scale;
+			}
 			node._origMeta = { x: meta.x ?? [0, 0.5], y: meta.y ?? [0, 0.5], scale: meta.scale };
 			node._containerRect = { width: container._contentWidth, height: container._contentHeight };
 			if (state) {
@@ -599,6 +671,14 @@ class SharedDynamicRenderer {
 		state.renderer.destroyContainer(state.background2);
 		state.renderer.destroyContainer(state.backgroundLayer);
 		state.renderer.destroyContainer(state.root);
+		if (state.ownsRenderer) {
+			// 此画布不复用，释放独立 WebGL 上下文。对局共享画布不受影响。
+			const canvas = state.renderer.canvas;
+			const lose = state.renderer.gl?.getExtension?.("WEBGL_lose_context");
+			state.renderer.destroy();
+			lose?.loseContext();
+			canvas.remove();
+		}
 		this.legacyStates.delete(state.legacyId);
 		const { player } = state;
 		this.playerStates.delete(player);
@@ -619,10 +699,12 @@ class SharedDynamicRenderer {
 		return records[0] || null;
 	}
 
-	emitLegacyRendererMessage(data) {
-		const renderer = this.upperRenderer;
-		if ("function" != typeof renderer?.onmessage) return;
-		queueMicrotask(() => renderer.onmessage({ data }));
+	emitLegacyRendererMessage(data, isCurrent = () => true) {
+		const renderer = this.legacyStates.get(data.id)?.renderer ?? this.upperRenderer;
+		// Worker replies arrive asynchronously: 千幻先发送 POSITION，再注册 listener。
+		queueMicrotask(() => {
+			if (isCurrent() && this.legacyStates.get(data.id)?.renderer === renderer && typeof renderer?.onmessage === "function") renderer.onmessage({ data });
+		});
 	}
 
 	handleLegacyRendererMessage(message) {
@@ -684,17 +766,35 @@ class SharedDynamicRenderer {
 				}
 				state?.renderer?.start?.();
 				return true;
+			case "POSITION": {
+				const target = getEditableLayer(record, message.mode ?? (message.dybg === true ? "beijing" : undefined));
+				if (!target) return false;
+				this.emitLegacyRendererMessage({ id: state.legacyId, type: "position", ...getEditablePosition(target) }, () => state.records[record.slot] === record && !record.cancelled);
+				return true;
+			}
 			case "RESIZE":
 			case "ADJUST":
-				for (const node of nodes) {
-					const meta = (node._origMeta ||= {});
-					if (null != message.x) meta.x = node.x = message.x;
-					if (null != message.y) meta.y = node.y = message.y;
-					if (null != message.scale) meta.scale = node.scale = message.scale;
-					if (null != message.angle) node.angle = message.angle;
+				{
+					const target = getEditableLayer(record, message.mode ?? (message.dybg === true ? "beijing" : undefined));
+					// 出框等动作由千幻自己的 Worker 调整，不把其坐标套给待机/背景。
+					if (!target) return false;
+					const { config, player, node, background } = target;
+					const edit = {};
+					for (const axis of ["x", "y"]) if (message[axis] != null) edit[axis] = editablePosition(message[axis]);
+					if (Number.isFinite(message.scale) && message.scale > 0) edit.scale = message.scale;
+					if (Number.isFinite(message.angle)) edit.angle = message.angle;
+					Object.assign(config, edit);
+					if (!background) Object.assign(player, edit);
+					const pending = (record.positionEdits ||= {});
+					Object.assign(pending[background ? "beijing" : "daiji"] ||= {}, edit);
+					if (node) {
+						Object.assign(node._origMeta ||= {}, edit);
+						Object.assign(node, edit);
+						if (Number.isFinite(edit.scale)) node.scaleX = node.scaleY = edit.scale;
+					}
+					state.renderer.start();
+					return true;
 				}
-				state.renderer.start();
-				return true;
 			case "changeSkelSkin":
 				for (const node of nodes) {
 					try {
@@ -737,21 +837,35 @@ class SharedDynamicRenderer {
 		this.updateDomOpacity(state);
 		let anchor = player.$dynamicWrap;
 		if (!anchor || !player.isConnected) {
-			root.setVisible(false);
+			if (root.visible !== false) root.setVisible(false);
 			return;
 		}
 		state.wasConnected = true;
-		let rect = anchor.getBoundingClientRect();
-		if (!rect.width && !rect.height) rect = player.getBoundingClientRect();
+		let rect = getVisualRect(anchor);
+		if (!rect.width && !rect.height) rect = getVisualRect(player);
 		const visible = !!(rect.width && rect.height && player.offsetParent !== null);
 		// 无可见节点超过 30 帧后渲染器会休眠，布局循环负责在重新显示时唤醒。
 		if (visible && !root.visible) state.renderer.start();
-		root.setVisible(visible);
+		if (root.visible !== visible) root.setVisible(visible);
 		if (!visible) return;
 		const dynamicZoomScale = this.getDynamicZoomScale();
-		const localRect = getCanvasLocalRect(rect, state.renderer.canvas, dynamicZoomScale);
 		const outcrop = getDynamicOutcropConfig(state.outcropMask);
-		const extraTop = outcrop ? Math.round(localRect.height * outcrop.extraTopRatio) : 0;
+		// 对局取旧版独立 canvas 的逻辑高度，再映射到实际视觉缩放。
+		// 手杀已有 108% 的 wrap 高度，不能再重复追加静皮露头的 27px。
+		const extraTop = outcrop ? (!state.ownsRenderer && anchor.clientHeight > 0
+			? Math.max(0, Math.round(outcrop.canvasHeight * rect.height / anchor.clientHeight - rect.height))
+			: Math.round(rect.height * outcrop.extraTopRatio)) : 0;
+		if (state.ownsRenderer) {
+			const canvas = state.renderer.canvas;
+			const ratio = extraTop / rect.height * 100;
+			const top = `${-ratio}%`, height = `${100 + ratio}%`;
+			if (canvas.style.top !== top || canvas.style.height !== height) {
+				canvas.style.top = top;
+				canvas.style.height = height;
+				state.renderer.resized = false;
+			}
+		}
+		const localRect = getCanvasLocalRect(rect, state.renderer.canvas);
 		const width = localRect.width;
 		const height = localRect.height + extraTop;
 		const left = localRect.left;
@@ -775,10 +889,9 @@ class SharedDynamicRenderer {
 			background2.setContentSize(width, localRect.height);
 			avatarLayer.setPosition(0, 0);
 			avatarLayer.setContentSize(width, height);
-			// 移动版露头时，人物与背景使用同一尺寸、同一全局起点的遮罩。
-			const avatarMaskLocation = lutouEnabled && uiStyle === "off"
-				? [0, extraTop, width, localRect.height]
-				: [0, 0, width, height];
+			// 人物 canvas 的圆弧应从自身顶端开始，不能再裁掉额外露头空间。
+			const avatarMaskLocation = lutouEnabled && uiStyle === "off" && !state.ownsRenderer
+				? [0, extraTop, width, localRect.height] : [0, 0, width, height];
 			avatarLayer.setMask(SpineMask.fromLegacyDrawMask(avatarMaskLocation, "pe", lutouEnabled, uiStyle));
 			avatar1.setPosition(0, 0);
 			avatar2.setPosition(0, 0);
@@ -812,21 +925,24 @@ class SharedDynamicRenderer {
 	}
 
 	updateDomOpacity(state) {
+		// 局部画布由 DOM 自然继承透明度，不重复乘一次。
+		if (state.ownsRenderer) return;
 		const opacity = getPlayerLocalOpacity(state.player);
-		if (Math.abs(opacity - state.domOpacity) < 0.01) {
-			this.updateCanvasOpacityState();
+		const changed = Math.abs(opacity - state.domOpacity) >= 0.01;
+		if (changed) state.domOpacity = opacity;
+		if (this._batchOpacity) {
+			if (changed) this._batchOpacity.add(state);
 			return;
 		}
-		state.domOpacity = opacity;
 		this.updateCanvasOpacityState();
-		this.syncStateOpacity(state);
+		if (changed) this.syncStateOpacity(state);
 	}
 
 	updateCanvasOpacityState() {
 		const renderer = this.upperRenderer;
 		if (!renderer?.canvas) return;
 		const dimmed = isMenuDimmed();
-		const states = [...this.activeStates].filter(state => state.player?.isConnected && state.root.visible !== false);
+		const states = [...this.activeStates].filter(state => !state.ownsRenderer && state.player?.isConnected && state.root.visible !== false);
 		let nextOpacity = dimmed ? 0.5 : 1;
 		const opacities = states.map(state => state.domOpacity).filter(value => Number.isFinite(value));
 		if (opacities.length > 1) {
@@ -857,10 +973,10 @@ class SharedDynamicRenderer {
 		const deputyHidden = !!state.records.deputy && isDynamicSlotHidden(state.player, true);
 		state.player?.classList?.toggle("decade-dynamic-primary-hidden", primaryHidden);
 		state.player?.classList?.toggle("decade-dynamic-deputy-hidden", deputyHidden);
-		state.background1.setVisible(!primaryHidden);
-		state.background2.setVisible(!deputyHidden);
-		state.avatar1.setVisible(!primaryHidden);
-		state.avatar2.setVisible(!deputyHidden);
+		if (state.background1.visible !== !primaryHidden) state.background1.setVisible(!primaryHidden);
+		if (state.background2.visible !== !deputyHidden) state.background2.setVisible(!deputyHidden);
+		if (state.avatar1.visible !== !primaryHidden) state.avatar1.setVisible(!primaryHidden);
+		if (state.avatar2.visible !== !deputyHidden) state.avatar2.setVisible(!deputyHidden);
 		for (const slot of ["primary", "deputy"]) {
 			const record = state.records[slot];
 			if (!record) continue;
@@ -878,6 +994,7 @@ class SharedDynamicRenderer {
 			this.layoutFrame = null;
 			if (!this.activeStates.size) return;
 			this.syncUpperCanvasBounds();
+			this._batchOpacity = new Set();
 			for (const state of this.activeStates) {
 				// 单个玩家出错不能影响其他玩家，也不能让整个布局循环停掉。
 				try {
@@ -888,6 +1005,10 @@ class SharedDynamicRenderer {
 					console.error("[SharedDynamicPlayer] 布局更新失败:", e);
 				}
 			}
+			const changed = this._batchOpacity;
+			this._batchOpacity = null;
+			this.updateCanvasOpacityState();
+			for (const state of changed) if (this.activeStates.has(state)) this.syncStateOpacity(state);
 			if (this.activeStates.size) this.layoutFrame = requestAnimationFrame(tick);
 		};
 		// 外层兜底：任何异常都不能让 rAF 循环永久中断（否则所有动皮的位置和透明度同步都会停止）。
@@ -896,6 +1017,7 @@ class SharedDynamicRenderer {
 				step();
 			} catch (e) {
 				console.error("[SharedDynamicPlayer] 布局循环异常:", e);
+				this._batchOpacity = null;
 				this.layoutFrame = null;
 				if (this.activeStates.size) this.layoutFrame = requestAnimationFrame(tick);
 			}
@@ -905,7 +1027,10 @@ class SharedDynamicRenderer {
 
 	refreshZoomCompatibility() {
 		this.syncUpperCanvasBounds();
-		for (const state of this.activeStates) this.updatePlayerLayout(state, true);
+		for (const state of this.activeStates) {
+			this.updatePlayerLayout(state, true);
+			if (state.ownsRenderer) state.renderer.start();
+		}
 		this.upperRenderer?.start?.();
 	}
 
@@ -920,4 +1045,4 @@ function refreshSharedDynamicZoomCompatibility() {
 	sharedDynamicRenderer?.refreshZoomCompatibility();
 }
 
-export { SharedDynamicRenderer, getSharedDynamicRenderer, refreshSharedDynamicZoomCompatibility };
+export { SharedDynamicRenderer, getSharedDynamicRenderer, refreshSharedDynamicZoomCompatibility, getVisualRect };

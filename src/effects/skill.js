@@ -44,7 +44,7 @@ export function playSkillEffect(player, skillName, vice, color) {
 			const size = node.bounds.size;
 			const scale = Math.max(node._containerRect.width / size.x, node._containerRect.height / size.y);
 			if (!Number.isFinite(scale) || scale <= 0) throw new Error("技能特效尺寸无效");
-			node._fullscreenConfiguredScale = undefined;
+			node._scaleWithDocumentZoom = false;
 			node.scale = node.scaleX = node.scaleY = scale;
 			labels = createSkillUI(skillName, getName(player, isVice), scale);
 		},

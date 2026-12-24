@@ -764,6 +764,7 @@ class SpineRenderer {
     this.options = options;
     this.dpr = Math.max(window.devicePixelRatio * getDocumentZoom(), 1);
     this.dprAdaptive = options.dprAdaptive !== false;
+    this._measureRect = options.measureRect;
     this.frameTime = undefined;
     this.running = false;
     this.resized = false;
@@ -849,6 +850,10 @@ class SpineRenderer {
     this.canvas.addEventListener('webglcontextrestored', this._contextRestoredHandler);
   }
 
+  _canvasDisplayRect() {
+    return this._measureRect?.(this.canvas) ?? this.canvas?.getBoundingClientRect?.();
+  }
+
   updateCanvasSize(force = false) {
     const canvas = this.canvas;
     if (!canvas) return false;
@@ -856,7 +861,7 @@ class SpineRenderer {
       ? Math.max(window.devicePixelRatio * getDocumentZoom(), 1)
       : (this.dpr || 1);
     this.dpr = dpr;
-    const rect = canvas.getBoundingClientRect?.();
+    const rect = this._canvasDisplayRect();
     const fallbackWidth = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth || 300;
     const fallbackHeight = window.innerHeight || document.documentElement.clientHeight || document.body.clientHeight || 150;
     const cssWidth = canvas.clientWidth || rect?.width || fallbackWidth;
@@ -1876,16 +1881,16 @@ class SpineRenderer {
   _calcReferBounds(domNode) {
     const zoom = getDocumentZoom();
     const isNative = HTMLElement.prototype.getBoundingClientRect.toString().includes("[native code]");
-    let rect = domNode.getBoundingClientRect();
+    let rect = this._measureRect ? this._measureRect(domNode) : domNode.getBoundingClientRect();
 
-    if (isNative) {
+    if (this._measureRect || isNative) {
       // 原生 getBoundingClientRect 返回最终视觉坐标，直接使用。
     } else {
       // 部分扩展会劫持 getBoundingClientRect 并提前除以 documentZoom，
       // 这里还原为视觉坐标，后续再转为 canvas 本地坐标。
       rect = new DOMRect(rect.x * zoom, rect.y * zoom, rect.width * zoom, rect.height * zoom);
     }
-    const canvasRect = this.canvas?.getBoundingClientRect?.() || { left: 0, top: 0, width: this.canvas?.clientWidth || window.innerWidth || 0, height: this.canvas?.clientHeight || window.innerHeight || 0 };
+    const canvasRect = this._canvasDisplayRect() || { left: 0, top: 0, width: this.canvas?.clientWidth || window.innerWidth || 0, height: this.canvas?.clientHeight || window.innerHeight || 0 };
     const left = rect.left - canvasRect.left;
     const top = rect.top - canvasRect.top;
     const canvasHeight = canvasRect.height || this.canvas?.clientHeight || window.innerHeight || 0;
@@ -2358,7 +2363,7 @@ class SpineRenderer {
 
       // 清除上一帧可能残留的 GL 错误（spineRenderer.draw 内部可能产生 GL_INVALID_OPERATION，
       // 这些错误会残留到下一帧的 ImageNode 渲染中被误报）
-      while (gl.getError() !== gl.NO_ERROR) { }
+      if (this.options?.debugGL) for (let i = 0; i < 16 && gl.getError() !== gl.NO_ERROR; i++) {}
 
       // 每帧更新 dpr（zoom 只计算一次，避免每个 node 重复调用 getComputedStyle）
       this.dpr = this.dprAdaptive
@@ -2377,7 +2382,7 @@ class SpineRenderer {
       if (!this.resized) {
         this.updateCanvasSize(true);
       }
-      const frameCanvasRect = canvas.getBoundingClientRect?.();
+      const frameCanvasRect = this._canvasDisplayRect();
       this._frameCanvasRect = frameCanvasRect;
       const frameCanvasCssWidth = frameCanvasRect?.width || canvas.clientWidth || canvas.width / dpr || 1;
       const frameCanvasCssHeight = frameCanvasRect?.height || canvas.clientHeight || canvas.height / dpr || 1;
@@ -2602,8 +2607,9 @@ class SpineRenderer {
     this._imageProgram = null;
     this._imageLoc = null;
     this._imageQuadBuffer = null;
-    this._maskTexture = null;
+    this._maskTextures?.clear();
     this._maskProgram = null;
+    this._maskLocations = null;
     this._maskQuadBuffer = null;
   }
 
@@ -2851,9 +2857,9 @@ class SpineRenderer {
       gl.enableVertexAttribArray(this._imageLoc.uv);
       gl.vertexAttribPointer(this._imageLoc.uv, 2, gl.FLOAT, false, 16, 8);
       // 清除渲染前可能残留的 GL 错误（来自其他节点如 spine 的渲染）
-      while (gl.getError() !== gl.NO_ERROR) { }
+      if (this.options?.debugGL) for (let i = 0; i < 16 && gl.getError() !== gl.NO_ERROR; i++) {}
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      const glErr = gl.getError();
+      const glErr = this.options?.debugGL ? gl.getError() : gl.NO_ERROR;
       if (glErr) {
         console.warn(`[ImageNode] gl.getError() after drawArrays: ${glErr}`, node.src);
       }
@@ -3125,19 +3131,20 @@ class SpineRenderer {
   _renderMaskToCanvas(maskConfig, width, height) {
     // 宽高为0或取整后为0时直接返回null，降级为scissor
     if (!width || !height || Math.round(width) < 1 || Math.round(height) < 1) return null;
-    // 检查缓存
-    const cacheKey = `${maskConfig.type}_${width}_${height}_${JSON.stringify(maskConfig)}`;
-    if (this._maskCanvasCache?.key === cacheKey) {
-      return this._maskCanvasCache.canvas;
+    // 稳定遮罩按实际像素尺寸和 DPR 复用；多个武将的不同遮罩不能互相驱逐。
+    const effectiveDpr = this._frameEffectiveDpr || (this.dpr / (parseFloat(window.getComputedStyle(document.body).zoom) || 1));
+    const cacheKey = `${maskConfig.type}_${width}_${height}_${effectiveDpr}_${JSON.stringify(maskConfig)}`;
+    const cache = this._maskCanvasCache ||= new Map();
+    if (cache.has(cacheKey)) {
+      const cached = cache.get(cacheKey);
+      cache.delete(cacheKey);
+      cache.set(cacheKey, cached);
+      return cached;
     }
-
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
-
-    // 使用帧级缓存
-    const effectiveDpr = this._frameEffectiveDpr || (this.dpr / (parseFloat(window.getComputedStyle(document.body).zoom) || 1));
 
     // 容器累积缩放（由 _updateNodeRenderParams 中的遮罩计算设置）
     const containerScaleX = maskConfig._containerScaleX ?? 1;
@@ -3175,7 +3182,19 @@ class SpineRenderer {
     ctx.restore();
 
     // 缓存
-    this._maskCanvasCache = { key: cacheKey, canvas };
+    cache.set(cacheKey, canvas);
+    // 同时约束像素容量和条目数，避免大尺寸/动态布局遮罩积累。
+    let pixels = [...cache.values()].reduce((sum, item) => sum + item.width * item.height, 0);
+    while (cache.size > 1 && (cache.size > 16 || pixels > 4 * 1024 * 1024)) {
+      const [oldKey, oldCanvas] = cache.entries().next().value;
+      cache.delete(oldKey);
+      pixels -= oldCanvas.width * oldCanvas.height;
+      const texture = this._maskTextures?.get(oldCanvas);
+      if (texture) {
+        this.gl?.deleteTexture(texture);
+        this._maskTextures.delete(oldCanvas);
+      }
+    }
     return canvas;
   }
 
@@ -3225,18 +3244,23 @@ class SpineRenderer {
       return;
     }
 
-    // 创建/更新遮罩纹理
-    if (!this._maskTexture) {
-      this._maskTexture = gl.createTexture();
-    }
+    // 遮罩画布生成后不再修改；仅首次上传纹理，后续绘制直接复用。
+    const textures = this._maskTextures ||= new Map();
+    let texture = textures.get(maskCanvas);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this._maskTexture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
+    if (texture) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+    } else {
+      texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
+      textures.set(maskCanvas, texture);
+    }
 
     // 初始化遮罩专用的 shader
     if (!this._maskProgram) {
@@ -3270,11 +3294,15 @@ class SpineRenderer {
     gl.useProgram(program);
 
     // 设置纹理
-    gl.uniform1i(gl.getUniformLocation(program, 'u_texture'), 0);
+    const loc = this._maskLocations ||= {
+      program, tex: gl.getUniformLocation(program, 'u_texture'),
+      pos: gl.getAttribLocation(program, 'a_position'), uv: gl.getAttribLocation(program, 'a_texCoord'),
+    };
+    gl.uniform1i(loc.tex, 0);
 
     // 绘制四边形
-    const posLoc = gl.getAttribLocation(program, 'a_position');
-    const uvLoc = gl.getAttribLocation(program, 'a_texCoord');
+    const posLoc = loc.pos;
+    const uvLoc = loc.uv;
     gl.enableVertexAttribArray(posLoc);
     gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 16, 0);
     gl.enableVertexAttribArray(uvLoc);
@@ -3397,7 +3425,7 @@ class SpineRenderer {
       }
       // 注意：不调用 loseContext()。画布由调用方传入，可能被复用，
       // 已丢失的上下文无法在同一 canvas 上重新创建。
-      try { if (this._maskTexture) gl.deleteTexture(this._maskTexture); } catch (e) {}
+      for (const texture of this._maskTextures?.values() || []) { try { gl.deleteTexture(texture); } catch (e) {} }
       try { if (this._maskProgram) gl.deleteProgram(this._maskProgram); } catch (e) {}
       try { if (this._maskQuadBuffer) gl.deleteBuffer(this._maskQuadBuffer); } catch (e) {}
       try { if (this._imageProgram) gl.deleteProgram(this._imageProgram); } catch (e) {}
@@ -3411,8 +3439,9 @@ class SpineRenderer {
     this._pendingAssetsTime.clear();
     this._maskCanvasCache = null;
     this._maskProgram = null;
+    this._maskLocations = null;
     this._maskQuadBuffer = null;
-    this._maskTexture = null;
+    this._maskTextures?.clear();
     this._imageProgram = null;
     this._imageLoc = null;
     this._imageQuadBuffer = null;

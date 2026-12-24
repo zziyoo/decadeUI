@@ -1,5 +1,6 @@
 import { SpineRenderer } from "./SpineRenderer.js";
 import { SpineMask } from "./SpineMask.js";
+import { getVisualRect } from "./SharedDynamicPlayer.js";
 import { dynamicCanvasLayers } from "./containerConfig.js";
 
 let handleId = 0;
@@ -17,31 +18,6 @@ function getDocumentZoom() {
 	const bodyZoom = parseFloat(window.getComputedStyle(document.body).zoom);
 	if (Number.isFinite(bodyZoom) && bodyZoom > 0) return bodyZoom;
 	return 1;
-}
-
-function isMobileDevice() {
-	return !!globalThis.lib?.device || /Android|iPhone|iPad|iPod|Mobile/i.test(globalThis.navigator?.userAgent || "");
-}
-
-function getMobileDeviceScale() {
-	if (!isMobileDevice()) return 1;
-	const scale = globalThis.game?.deviceZoom;
-	const deviceScale = Number.isFinite(scale) && scale > 0 ? Math.min(scale, 1) : 1;
-	return deviceScale * 1.11;
-}
-
-function getFullscreenViewportScale() {
-	if (!isMobileDevice()) return 1;
-	const deviceScale = getMobileDeviceScale();
-	const viewport = globalThis.visualViewport;
-	const width = viewport?.width || globalThis.innerWidth || document.documentElement.clientWidth || 1280;
-	const height = viewport?.height || globalThis.innerHeight || document.documentElement.clientHeight || 720;
-	return Math.min(deviceScale, width / 1280, height / 720, 1) * 0.8;
-}
-
-function applyScaleFactor(value, factor) {
-	if (Array.isArray(value)) return value.map(item => (Number(item) || 0) * factor);
-	return (Number(value) || 1) * factor;
 }
 
 function applyFullscreenCanvasStyle(canvas, zIndex) {
@@ -135,7 +111,7 @@ class SharedAnimationPlayer {
 			document.body.appendChild(canvas);
 		}
 		applyFullscreenCanvasStyle(canvas, layer.cssZIndex);
-		this.renderer = new SpineRenderer(canvas, { dprAdaptive: true });
+		this.renderer = new SpineRenderer(canvas, { dprAdaptive: true, measureRect: getVisualRect });
 		applyFullscreenCanvasStyle(this.renderer.canvas, layer.cssZIndex);
 		this.canvas = this.renderer.canvas;
 		this.gl = this.renderer.gl;
@@ -338,7 +314,7 @@ class SharedAnimationPlayer {
 			y: position.y ?? sprite.y,
 			width: position.width ?? sprite.width,
 			height: position.height ?? sprite.height,
-			scale: applyScaleFactor(position.scale ?? sprite.scale ?? 1, position.parent instanceof HTMLElement ? getMobileDeviceScale() : getFullscreenViewportScale()),
+			scale: position.scale ?? sprite.scale ?? 1,
 			angle: position.angle ?? sprite.angle,
 			rotation: position.rotation ?? sprite.rotation,
 			alpha: sprite.alpha,
@@ -350,7 +326,7 @@ class SharedAnimationPlayer {
 		};
 		const debugEnabled = isAnimationDebugEnabled("create", sprite.name, filename);
 		if (debugEnabled) {
-			const canvasRect = this.canvas.getBoundingClientRect();
+			const canvasRect = getVisualRect(this.canvas);
 			const payload = {
 				stage: "SharedAnimationPlayer.createNode.before",
 				recordId: record.id,
@@ -399,14 +375,10 @@ class SharedAnimationPlayer {
 			this.destroyRecord(record);
 			return;
 		}
-		if (!parent) node._fullscreenConfiguredScale = position.scale ?? sprite.scale ?? 1;
-		// DOM 本身会随 game.documentZoom 放大；共享全屏 canvas 则通过反向
-		// transform 保持视觉尺寸不变。仅使用 scale 定位到 DOM 的特效需要在
-		// 渲染阶段补回 documentZoom，显式 width/height 仍按 DOM 尺寸计算。
-		// 但 getBoundingClientRect 被劫持时 canvasScaleX 已含 documentZoom，
-		// 不需要再补 _frameZoom，否则 scale 会偏大。
-		const hijacked = !HTMLElement.prototype.getBoundingClientRect.toString().includes("[native code]");
-		node._scaleWithDocumentZoom = !hijacked && position.parent instanceof HTMLElement;
+		// 旧 AnimationPlayer 的 CSS canvas 会继承页面缩放。
+		// 共享全屏 canvas 反向补偿了页面缩放，普通特效只补回一次；不再乘 deviceZoom/任意 0.8 系数。
+		// 显式 width/height 及按真实视觉画布铺满的技能效果不重复乘 zoom。
+		node._scaleWithDocumentZoom = true;
 		if (node.bounds) this.boundsCache.set(filename, node.bounds);
 		this.actionsCache.set(filename, this.renderer.getSpineActions(node));
 		node.opacity = sprite.opacity ?? 1;
@@ -424,7 +396,7 @@ class SharedAnimationPlayer {
 			node.referNode = parent || null;
 			node.referFollow = parent ? position.follow !== false : false;
 			if (!parent) {
-				const canvasRect = this.canvas.getBoundingClientRect();
+				const canvasRect = getVisualRect(this.canvas);
 				const width = canvasRect.width || this.canvas.clientWidth || document.body.clientWidth || window.innerWidth || 0;
 				const height = canvasRect.height || this.canvas.clientHeight || document.body.clientHeight || window.innerHeight || 0;
 				node._origMeta = { x: meta.x ?? [0, 0.5], y: meta.y ?? [0, 0.5], scale: meta.scale };
@@ -516,9 +488,9 @@ class SharedAnimationPlayer {
 
 	getContainerDebugPayload(entry) {
 		const { dom, kind, container } = entry;
-		const rawRect = dom.getBoundingClientRect();
+		const rawRect = getVisualRect(dom);
 		const bounds = this.renderer._calcReferBounds?.(dom);
-		const canvasRect = this.canvas.getBoundingClientRect();
+		const canvasRect = getVisualRect(this.canvas);
 		const canvasHeight = canvasRect.height || this.canvas.clientHeight || 0;
 		const rect = bounds ? { left: bounds.x, top: canvasHeight - bounds.y - bounds.height, width: bounds.width, height: bounds.height } : toPlainRect(rawRect);
 		return {
@@ -552,7 +524,7 @@ class SharedAnimationPlayer {
 			body: {
 				clientWidth: document.body.clientWidth,
 				clientHeight: document.body.clientHeight,
-				rect: toPlainRect(document.body.getBoundingClientRect()),
+				rect: toPlainRect(getVisualRect(document.body)),
 			},
 			viewport: { innerWidth: window.innerWidth, innerHeight: window.innerHeight, devicePixelRatio: window.devicePixelRatio },
 			canvas: this.getContainerDebugPayload({ dom: document.body, kind: "body", container: this.fullscreenContainer }).canvas,
@@ -593,10 +565,9 @@ class SharedAnimationPlayer {
 			if (this.domContainers.get(dom) !== entry) return;
 		}
 		this.syncCanvasStyle();
-		const rawRect = dom.getBoundingClientRect();
-		const canvasRect = this.renderer._frameCanvasRect || this.canvas.getBoundingClientRect();
-		// 卡牌和 canvas 的 rect 始终来自同一个 getBoundingClientRect 实现，
-		// 直接相减即可；无需再调用 _calcReferBounds 重复触发布局查询。
+		const rawRect = getVisualRect(dom);
+		const canvasRect = this.renderer._frameCanvasRect || getVisualRect(this.canvas);
+		// 统一使用未被皮肤切换缩放补丁改写的真实视觉坐标。
 		const rect = {
 			left: rawRect.left - canvasRect.left,
 			top: rawRect.top - canvasRect.top,
@@ -645,23 +616,12 @@ class SharedAnimationPlayer {
 			for (const record of this.records.values()) {
 				for (const node of record.nodes) {
 					if (!node.referNode && node._containerRect && node.container === this.fullscreenContainer) {
-						canvasRect ??= this.canvas.getBoundingClientRect();
-						// 被劫持时 canvasRect 是布局像素，与 canvasScaleX(dpr) 配合：
-						// renderX = 布局 × dpr = 物理像素，不需要乘 zoom。
+						canvasRect ??= getVisualRect(this.canvas);
+						// 画布大小始终使用真实视觉尺寸。
 						node._containerRect = {
 							width: canvasRect.width || this.canvas.clientWidth || document.body.clientWidth || window.innerWidth || 0,
 							height: canvasRect.height || this.canvas.clientHeight || document.body.clientHeight || window.innerHeight || 0,
 						};
-						if (node._fullscreenConfiguredScale !== undefined) {
-							const scale = applyScaleFactor(node._fullscreenConfiguredScale, getFullscreenViewportScale());
-							if (Array.isArray(scale)) {
-								node.scaleX = scale[0] ?? 1;
-								node.scaleY = scale[1] ?? node.scaleX;
-								node.scale = Math.max(node.scaleX, node.scaleY);
-							} else {
-								node.scale = node.scaleX = node.scaleY = scale;
-							}
-						}
 					}
 				}
 			}

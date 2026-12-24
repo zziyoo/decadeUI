@@ -689,8 +689,8 @@
 	background-size: 100% 100%;
 }
 
-#arena:not([data-outcrop-skin="off"]) > .player.d-skin > .cap,
-#arena:not([data-outcrop-skin="off"]) > .player.d-skin2 > .cap {
+#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin > .cap,
+#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap {
 	width: 100%;
 	height: 20%;
 	top: -9%;
@@ -764,7 +764,7 @@
 	opacity: 1;
 }
 
-#arena:not([data-outcrop-skin="off"]) > .player > .dynamic-wrap {
+#arena[data-dynamic-skin-outcrop="on"] > .player > .dynamic-wrap {
 	clip-path: url(#mobile-dskin-bg-clip);
 	-webkit-clip-path: url(#mobile-dskin-bg-clip);
 }
@@ -1583,4 +1583,10 @@
 #arena > .player.d-skin > .camp-wrap > .camp-name,
 #arena > .player.d-skin2 > .camp-wrap > .camp-name {
 	z-index: 3;
+}
+
+/* 千幻换肤小窗覆盖对局，露头装饰不得穿透小窗。 */
+body:has(> .qh-skinchange-background:not(.hidden):not([style*="display: none"])) #arena > .player > .cap,
+body:has(> .qhly-chgskin-background:not(.hidden):not([style*="display: none"])) #arena > .player > .cap {
+	visibility: hidden !important;
 }
