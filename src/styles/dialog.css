@@ -199,7 +199,7 @@
 	text-shadow: none;
 	transition: opacity 0.1s linear;
 	pointer-events: none;
-	z-index: 6;
+	z-index: 4;
 }
 
 #arena.dui-mobile > .hand-tip {
@@ -254,7 +254,7 @@
 	background: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.2) 10%, rgba(0, 0, 0, 0.2) 90%, transparent 100%);
 	transition: opacity 0.1s linear;
 	pointer-events: none;
-	z-index: 6;
+	z-index: 4;
 }
 
 #arena.dui-mobile > .hand-tip-info {
@@ -274,6 +274,11 @@
 	background: none;
 	box-shadow: none;
 	transform: none;
+}
+
+/* 纯文字提示低于技能区（5–8），不改变可选按钮对话框的层级。 */
+#arena.decadeUI > .dialog.prompt:not(.addNewRow) {
+	z-index: 4;
 }
 
 #arena.decadeUI > .dialog.prompt > .content-container,

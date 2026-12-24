@@ -9,7 +9,7 @@
 	max-width: 200px;
 	bottom: 0px;
 	right: 160px;
-	z-index: 0;
+	z-index: 5;
 }
 
 /* 左手布局 */
@@ -18,7 +18,7 @@
 	max-width: 200px;
 	bottom: 0px;
 	left: 190px;
-	z-index: 0;
+	z-index: 5;
 }
 
 .skill-control div,
