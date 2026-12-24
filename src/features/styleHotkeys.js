@@ -6,8 +6,8 @@
 
 import { lib, game, ui, get, ai, _status } from "noname";
 
-/** @type {string[]} Alt+1~6 对应的样式 */
-const STYLES = ["on", "off", "othersOff", "onlineUI", "babysha", "codename"];
+/** @type {string[]} Alt+1~7 对应的样式 */
+const STYLES = ["on", "off", "othersOff", "onlineUI", "babysha", "codename", "threedol"];
 
 /**
  * 处理样式快捷键
@@ -17,7 +17,7 @@ function handleStyleHotkey(event) {
 	if (!event.altKey) return;
 
 	const keyNum = parseInt(event.key);
-	if (isNaN(keyNum) || keyNum < 1 || keyNum > 6) return;
+	if (isNaN(keyNum) || keyNum < 1 || keyNum > STYLES.length) return;
 
 	event.preventDefault();
 
@@ -29,7 +29,7 @@ function handleStyleHotkey(event) {
 }
 
 /**
- * 设置 Alt+1~6 快捷键切换样式
+ * 设置 Alt+1~7 快捷键切换样式
  */
 export function setupStyleHotkeys() {
 	document.addEventListener("keydown", handleStyleHotkey);

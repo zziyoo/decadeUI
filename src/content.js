@@ -3,6 +3,8 @@
  */
 import { lib, game, ui, get, ai, _status } from "noname";
 
+import { restoreDynamicSkinPreference } from "./config/dynamicSkinPreference.js";
+
 // 核心模块
 import { bootstrapExtension } from "./core/bootstrap.js";
 import { createDecadeUIObject } from "./core/decadeUI.js";
@@ -20,6 +22,7 @@ import { setupCardDragSort } from "./features/cardDragSort.js";
 import { setupEquipHand } from "./features/equipHand.js";
 import { setupLuckyCard } from "./features/luckyCard.js";
 import { setupExtensionToggle } from "./features/extensionToggle.js";
+import { setupSpinePreviewMenu } from "./features/spinePreviewMenu.js";
 import { setupStyleHotkeys } from "./features/styleHotkeys.js";
 import { setupDisableBrowserShortcuts } from "./features/disableBrowserShortcuts.js";
 import { setupWelcomeDialog } from "./features/welcomeDialog.js";
@@ -30,6 +33,7 @@ import { setupSkillDieAudio, setupAudioHooks, setupEnhancedAudio, setupCharacter
 
 // 皮肤模块
 import { setupDynamicSkin } from "./skins/dynamicSkin.js";
+import { setupDecadeAnimationTools } from "./skins/decadeAnimationTools.js";
 
 // UI模块
 import { registerLegacyModules } from "./ui/progress-bar.js";
@@ -48,6 +52,9 @@ import { initSkills } from "./skills/index.js";
 import { createLbtnPlugin } from "../ui/lbtn/plugin.js";
 import { createSkillPlugin } from "../ui/skill/plugin.js";
 import { createCharacterPlugin } from "../ui/character/plugin.js";
+
+// 千幻 5.2.1T 第一次执行 precontent 时会强制打开两个动皮开关。
+const initialDynamicSkin = lib.config?.extension_十周年UI_dynamicSkin;
 
 /**
  * 完成核心初始化
@@ -93,6 +100,8 @@ export const finalizeDecadeUICore = (decadeUI, config) => {
 	setupAudioHooks();
 	setupCharacterAudio();
 	setupDynamicSkin();
+	setupDecadeAnimationTools();
+	setupSpinePreviewMenu();
 	setupWelcomeDialog(lib.extensionPack.十周年UI);
 
 	console.timeEnd(decadeUIName);
@@ -147,6 +156,8 @@ export async function content(config) {
 
 	if (!bootstrapExtension()) return;
 
+	restoreDynamicSkinPreference(initialDynamicSkin);
+
 	const decadeUI = createDecadeUIObject();
 	window.decadeUI = decadeUI;
 
@@ -154,7 +165,12 @@ export async function content(config) {
 		...config,
 		dynamicSkin: lib.config.extension_十周年UI_dynamicSkin ?? false,
 		newDecadeStyle: lib.config.extension_十周年UI_newDecadeStyle ?? "on",
-		dynamicSkinOutcrop: lib.config.extension_十周年UI_dynamicSkinOutcrop ?? false,
+		// 「动皮露头」保持为独立开关；样式沿用「露头样式」，未选择时使用十周年样式。
+		dynamicSkinOutcrop: (() => {
+			if (!lib.config.extension_十周年UI_dynamicSkinOutcrop) return false;
+			const style = lib.config.extension_十周年UI_outcropSkin;
+			return style && style !== "off" ? style : "shizhounian";
+		})(),
 		rightLayout: lib.config.extension_十周年UI_rightLayout === "on",
 	};
 

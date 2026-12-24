@@ -7,6 +7,7 @@
 @import "card.css";
 @import "icon.css";
 @import "effect.css";
+@import "decadeAnimationTools.css";
 
 /** 基础样式 */
 
@@ -52,7 +53,11 @@ body > .background {
 	left: 0;
 	top: 0;
 	pointer-events: none;
-	z-index: 4;
+	z-index: 24;
+}
+
+.linexy {
+	z-index: 10;
 }
 
 #decadeUI-body-sensor {
@@ -132,7 +137,7 @@ body > .background {
 }
 
 #arena > .dialog {
-	z-index: 7;
+	z-index: 12;
 }
 
 /** 手牌区 */
@@ -156,8 +161,8 @@ body > .background {
 	bottom: 0;
 }
 
-#arena[data-new-decade-style="onlineUI"][data-right-layout="on"] > .hand-wrap,
-#arena[data-new-decade-style="onlineUI"][data-right-layout="on"] > .hand-back {
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-right-layout="on"] > .hand-wrap,
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-right-layout="on"] > .hand-back {
 	left: 230px;
 	right: 390px;
 	bottom: 0;
@@ -186,8 +191,8 @@ body > .background {
 	bottom: 0;
 }
 
-#arena[data-new-decade-style="onlineUI"][data-alone-equip="off"][data-right-layout="on"] > .hand-wrap,
-#arena[data-new-decade-style="onlineUI"][data-alone-equip="off"][data-right-layout="on"] > .hand-back {
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-alone-equip="off"][data-right-layout="on"] > .hand-wrap,
+#arena:is([data-new-decade-style="onlineUI"], [data-new-decade-style="threedol"])[data-alone-equip="off"][data-right-layout="on"] > .hand-back {
 	right: 390px !important;
 }
 
@@ -301,6 +306,7 @@ body > .background {
 #arena.oblongcard:not(.chess) .handcards > .card {
 	width: 108px;
 	height: 150px;
+	z-index: 10;
 }
 
 .button.card {
@@ -562,7 +568,7 @@ body > .background {
 	font-family: xinwei;
 	transition: opacity 0.3s;
 	pointer-events: none;
-	z-index: 8;
+	z-index: 13;
 }
 
 #arena > #dui-controls > * {
@@ -746,7 +752,7 @@ body[data-style="babysha"] .player > .long {
 	height: var(--h);
 	right: -18px;
 	top: -25px;
-	z-index: 63;
+	z-index: 8;
 }
 
 body[data-style="babysha"] .player > .wei {
@@ -794,12 +800,12 @@ body[data-style="babysha"] .hand-cards > .handcards > .card {
 }
 
 /* 龙尾背景图 */
-body[data-style="onlineUI"] #arena[data-long-level="three"] > .player > .wei,
+body:is([data-style="onlineUI"], [data-style="threedol"]) #arena[data-long-level="three"] > .player > .wei,
 body[data-style="babysha"] #arena[data-long-level="three"] > .player > .wei {
 	background-image: url("../../image/ui/frame/long_yu2.png");
 }
 
-body[data-style="onlineUI"] #arena[data-long-level="five"] > .player > .wei,
+body:is([data-style="onlineUI"], [data-style="threedol"]) #arena[data-long-level="five"] > .player > .wei,
 body[data-style="babysha"] #arena[data-long-level="five"] > .player > .wei {
 	background-image: url("../../image/ui/frame/long_yan2.png");
 }
@@ -807,4 +813,102 @@ body[data-style="babysha"] #arena[data-long-level="five"] > .player > .wei {
 /* Issue #198：可选地将武将牌标记置于技能文字、血条与普通装备区上方。 */
 #arena[data-player-mark-on-top="on"] > .player > .dui-marks {
 	z-index: 120 !important;
+}
+
+/** 动态皮肤层级 */
+
+#arena > .player.d-skin,
+#arena > .player.d-skin2 {
+	z-index: auto !important;
+}
+
+.player > .dynamic-wrap > .primary-bg,
+.player > .dynamic-wrap > .deputy-bg {
+	position: absolute;
+	pointer-events: none;
+	z-index: 1;
+}
+
+.player > .dynamic-wrap > .primary-dynamic-mask,
+.player > .dynamic-wrap > .deputy-dynamic-mask {
+	position: absolute;
+	left: 0;
+	top: auto;
+	bottom: 0;
+	width: 50%;
+	height: 100%;
+	pointer-events: none;
+	opacity: 0;
+	z-index: 3;
+	background-image: url("../../../../image/character/hidden_image.jpg");
+	background-size: cover;
+	background-repeat: no-repeat;
+	background-position: top;
+	transition: opacity, transform;
+}
+
+.player > .dynamic-wrap > .primary-dynamic-mask {
+	border-radius: 8px 0 0 8px;
+}
+
+.player > .dynamic-wrap > .deputy-dynamic-mask {
+	left: 50%;
+	border-radius: 0 8px 8px 0;
+}
+
+.player.decade-dynamic-primary-hidden > .dynamic-wrap > .primary-bg,
+.player.decade-dynamic-deputy-hidden > .dynamic-wrap > .deputy-bg {
+	opacity: 0 !important;
+}
+
+.player.decade-dynamic-primary-hidden > .dynamic-wrap > .primary-dynamic-mask,
+.player.decade-dynamic-deputy-hidden > .dynamic-wrap > .deputy-dynamic-mask {
+	opacity: 1;
+}
+
+.player.d-skin:not(.fullskin2) > .dynamic-wrap > .primary-bg,
+.player.d-skin:not(.fullskin2) > .dynamic-wrap > .primary-dynamic-mask {
+	left: 0;
+	width: 100%;
+	border-radius: inherit;
+}
+
+#arena > .player.d-skin > .dynamic-wrap,
+#arena > .player.d-skin2 > .dynamic-wrap,
+#arena > .player.d-skin > .framebg,
+#arena > .player.d-skin2 > .framebg,
+#arena > .player.d-skin > .primary-avatar,
+#arena > .player.d-skin2 > .deputy-avatar,
+#arena > .player.d-skin > .dynamic-wrap > .primary-bg,
+#arena > .player.d-skin2 > .dynamic-wrap > .deputy-bg,
+#arena > .player.d-skin > .border,
+#arena > .player.d-skin2 > .border,
+#arena > .player.d-skin > .camp-wrap > .camp-border,
+#arena > .player.d-skin2 > .camp-wrap > .camp-border {
+	z-index: 3 !important;
+}
+
+#arena > .player.d-skin > .equips,
+#arena > .player.d-skin2 > .equips,
+#arena > .player.d-skin > .dui-marks,
+#arena > .player.d-skin2 > .dui-marks,
+#arena > .player.d-skin > .identity,
+#arena > .player.d-skin2 > .identity,
+#arena > .player.d-skin > .identity-mark-box,
+#arena > .player.d-skin2 > .identity-mark-box,
+#arena > .player.d-skin > .judges,
+#arena > .player.d-skin2 > .judges,
+#arena > .player.d-skin > .camp-wrap,
+#arena > .player.d-skin2 > .camp-wrap,
+#arena > .player.d-skin > .hp-wrap,
+#arena > .player.d-skin2 > .hp-wrap,
+#arena > .player.d-skin > .name,
+#arena > .player.d-skin2 > .name,
+#arena > .player.d-skin > .name2,
+#arena > .player.d-skin2 > .name2,
+#arena > .player.d-skin > .gain-skill,
+#arena > .player.d-skin2 > .gain-skill,
+#arena > .player.d-skin > .prefix-mark,
+#arena > .player.d-skin2 > .prefix-mark {
+	position: absolute;
 }

@@ -280,7 +280,7 @@ function updateHandcardCount(player) {
 
 	if (player === game.me) {
 		const style = lib.config.extension_十周年UI_newDecadeStyle;
-		const showLimit = ["onlineUI", "babysha", "codename"].includes(style);
+		const showLimit = ["onlineUI", "threedol", "babysha", "codename"].includes(style);
 
 		player.node.count.innerHTML = showLimit ? `${count}/${player.getHandcardLimit()}` : count;
 	} else if (count >= 10) {

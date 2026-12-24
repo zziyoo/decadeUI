@@ -1,283 +1,259 @@
-/**
- * @fileoverview Player动态皮肤覆写模块
- * @description 处理玩家动态皮肤的播放、停止和应用
- * @module overrides/player/dynamic-skin
- */
-
-import { lib, game, ui, get, ai, _status } from "noname";
-import { DynamicPlayer } from "../../animation/index.js";
-
-/**
- * 播放动态皮肤
- * @description 为玩家播放Spine动态皮肤动画
- * @param {Object|string} animation - 动画配置对象或动画名称
- * @param {string} animation.name - 动画名称
- * @param {string} [animation.action] - 动作名称
- * @param {boolean} [animation.loop=true] - 是否循环
- * @param {number} [animation.loopCount=-1] - 循环次数（-1为无限）
- * @param {number} [animation.speed=1] - 播放速度
- * @param {boolean} [animation.flipX] - X轴翻转
- * @param {boolean} [animation.flipY] - Y轴翻转
- * @param {number} [animation.opacity] - 透明度
- * @param {number|number[]} [animation.x] - X偏移
- * @param {number|number[]} [animation.y] - Y偏移
- * @param {number} [animation.scale] - 缩放
- * @param {number} [animation.angle] - 角度
- * @param {boolean} [animation.alpha] - 是否使用预乘 Alpha
- * @param {boolean} [animation.unpackPremultipliedAlpha] - 是否解包预乘 Alpha 通道
- * @param {string[]} [animation.hideSlots] - 隐藏的插槽
- * @param {string[]} [animation.clipSlots] - 裁剪的插槽
- * @param {boolean} [deputy=false] - 是否为副将动皮
- * @returns {void}
- * @this {Object} 玩家对象
- */
-export function playerPlayDynamic(animation, deputy) {
-	deputy = deputy === true;
-
-	if (animation === undefined) {
-		return console.error("playDynamic: 参数1不能为空");
+import { lib, game, _status } from "noname";
+import "../../animation/utils.js";
+import { cloneSkinConfig, getDynamicSkinChoice } from "../../config/dynamicSkinPreference.js";
+import { canPlayDynamic, getSharedDynamicRenderer, isDynamicSkinEnabled } from "../../animation/SharedDynamicPlayer.js";
+import { applyGroupCapImage } from "../../../ui/character/skins/shousha.js";
+function isExternalPath(path) {
+	return /^(?:https?:|file:|data:|blob:|\/)/i.test(path);
+}
+function resolveDynamicBackground(path) {
+	if (!path) return path;
+	const prefix = `${window.decadeUIPath || ""}assets/dynamic/`;
+	return isExternalPath(path) || path.startsWith(prefix) ? path : `${prefix}${path}`;
+}
+function getDynamicBackgroundNode(player, isDeputy) {
+	if (!player?.$dynamicWrap) return;
+	const className = isDeputy ? "deputy-bg" : "primary-bg";
+	let node = player.$dynamicWrap.querySelector(`:scope > .${className}`);
+	if (!node) {
+		node = document.createElement("div");
+		node.className = className;
+		player.$dynamicWrap.appendChild(node);
 	}
-
-	let dynamic = this.dynamic;
-	if (!dynamic) {
-		dynamic = new DynamicPlayer(window.decadeUIPath + "assets/dynamic/");
-		dynamic.dprAdaptive = true;
-		this.dynamic = dynamic;
-		this.$dynamicWrap.appendChild(dynamic.canvas);
-	} else {
-		if (deputy && dynamic.deputy) {
-			dynamic.stop(dynamic.deputy);
-			dynamic.deputy = null;
-		} else if (dynamic.primary) {
-			dynamic.stop(dynamic.primary);
-			dynamic.primary = null;
+	return node;
+}
+function applyDynamicBackground(player, background, isDeputy) {
+	const node = getDynamicBackgroundNode(player, isDeputy);
+	if (!node) return;
+	background ? (node.style.backgroundImage = `url("${resolveDynamicBackground(background)}")`) : node.style.removeProperty("background-image");
+}
+function pickDynamicSkinName(skins) {
+	const names = Object.keys(skins || {});
+	return names.length ? names[0] : null;
+}
+function normalizeLegacyDynamicSkin(skin, ignoreClip) {
+	if ("string" == typeof skin) return { name: skin, loop: true };
+	const data = { ...(skin || {}) };
+	const legacyPlayer = data.player && data.player !== data ? data.player : null;
+	if (legacyPlayer) {
+		if (!data.name && legacyPlayer.name) data.name = legacyPlayer.name;
+		if (!data.beijing && legacyPlayer.beijing) data.beijing = { ...legacyPlayer.beijing };
+		if (!data.qianjing && legacyPlayer.qianjing) data.qianjing = { ...legacyPlayer.qianjing };
+		if (!data.background && legacyPlayer.background) data.background = legacyPlayer.background;
+	}
+	if (!data.beijing && data.dynamicBackground) {
+		data.beijing = "string" == typeof data.dynamicBackground ? { name: data.dynamicBackground, loop: true } : { ...data.dynamicBackground, loop: data.dynamicBackground.loop ?? true };
+	}
+	if (data.beijing && data.beijing.name && void 0 === data.beijing.loop) data.beijing.loop = true;
+	if (data.qianjing && data.qianjing.name && void 0 === data.qianjing.loop) data.qianjing.loop = true;
+	data.loop = data.loop ?? true;
+	data.speed = data.speed ?? 1;
+	if (ignoreClip) data.clipSlots = void 0;
+	return data;
+}
+function playerPlayDynamic(sprite, isDeputy, outcropMask, ignoreClip) {
+	if (!canPlayDynamic(this)) return;
+	if (sprite === undefined) return console.error("playDynamic: 参数1不能为空");
+	isDeputy = isDeputy === true;
+	const skin = normalizeLegacyDynamicSkin(sprite, ignoreClip);
+	const sharedRenderer = getSharedDynamicRenderer();
+	if (this.dynamic && !this.dynamic._decadeSharedDynamic) {
+		try {
+			this.dynamic.stopAll?.();
+			this.dynamic.canvas?.remove?.();
+		} catch (error) {
+			console.warn("[十周年UI] 迁移旧动态皮肤实例时停止旧播放器失败", error);
+		}
+		this.dynamic = null;
+	}
+	// 同槽换肤由共享渲染器原位替换，避免先停止最后一槽导致整个实例被销毁。
+	if (!sharedRenderer.play(this, skin, isDeputy)) return;
+	const state = sharedRenderer.getPlayerState(this);
+	this.dynamic = state.api;
+	if (outcropMask != null) state.api.outcropMask = outcropMask;
+	if (!state.counted && this.classList.contains("player") && window.decadeUI) {
+		state.counted = true;
+		decadeUI.CUR_DYNAMIC = (decadeUI.CUR_DYNAMIC ?? 0) + 1;
+	}
+	applyDynamicBackground(this, skin.background, isDeputy);
+	this.classList.add(isDeputy ? "d-skin2" : "d-skin");
+	if (this.node?.cap) applyGroupCapImage(this.node.cap, this.node.campWrap?.dataset?.camp || this.group);
+	// 皮肤切换的攻击、出场、特殊动作都依赖这一步完成出框 Worker
+	// 的资源预加载。旧播放器在自己的播放生命周期里调用它；共享播放器
+	// 必须在统一入口补上，不能分别为 gongji/chuchang 打补丁。
+	const skinSwitch = window.skinSwitch;
+	if ("function" == typeof skinSwitch?.chukuangPlayerInit) {
+		try {
+			skinSwitch.chukuangPlayerInit(this, !isDeputy, skin.player || skin);
+		} catch (error) {
+			console.warn("[十周年UI] 初始化皮肤切换出框播放链失败", error);
 		}
 	}
-
-	if (typeof animation === "string") {
-		animation = { name: animation };
-	}
-
-	if (this.doubleAvatar) {
-		animation = adjustDoubleAvatarAnimation(animation, deputy);
-	}
-
-	if (this.$dynamicWrap.parentNode !== this) {
-		this.appendChild(this.$dynamicWrap);
-	}
-
-	dynamic.outcropMask = window.decadeUI?.config?.dynamicSkinOutcrop;
-
-	const avatar = dynamic.play(animation);
-
-	if (deputy) {
-		dynamic.deputy = avatar;
-	} else {
-		dynamic.primary = avatar;
-	}
-
-	this.classList.add(deputy ? "d-skin2" : "d-skin");
 }
-
-/**
- * 调整双将模式下的动画配置
- * @param {Object} animation - 原动画配置
- * @param {boolean} deputy - 是否为副将
- * @returns {Object} 调整后的动画配置
- * @private
- */
-function adjustDoubleAvatarAnimation(animation, deputy) {
-	const result = { ...animation };
-
-	if (Array.isArray(result.x)) {
-		result.x = [...result.x];
-		result.x[1] += deputy ? 0.25 : -0.25;
-	} else {
-		if (result.x === undefined) {
-			result.x = [0, deputy ? 0.75 : 0.25];
-		} else {
-			result.x = [result.x, deputy ? 0.25 : -0.25];
-		}
-	}
-
-	result.clip = {
-		x: [0, deputy ? 0.5 : 0],
-		y: 0,
-		width: [0, 0.5],
-		height: [0, 1],
-		clipParent: true,
-	};
-
-	return result;
-}
-
-/**
- * 停止动态皮肤
- * @description 停止玩家的动态皮肤动画
- * @param {boolean} [primary=false] - 是否停止主将动皮
- * @param {boolean} [deputy=false] - 是否停止副将动皮
- * @returns {void}
- * @this {Object} 玩家对象
- * @example
- */
-export function playerStopDynamic(primary, deputy) {
+function playerStopDynamic(primary, deputy) {
 	const dynamic = this.dynamic;
 	if (!dynamic) return;
-
-	primary = primary === true;
-	deputy = deputy === true;
-
-	if (primary && dynamic.primary) {
-		dynamic.stop(dynamic.primary);
-		dynamic.primary = null;
-	} else if (deputy && dynamic.deputy) {
-		dynamic.stop(dynamic.deputy);
-		dynamic.deputy = null;
-	} else if (!primary && !deputy) {
+	const stopPrimary = primary === true;
+	const stopDeputy = deputy === true;
+	if (stopPrimary === stopDeputy) {
 		dynamic.stopAll();
-		dynamic.primary = null;
-		dynamic.deputy = null;
+		dynamic.primary = dynamic.deputy = null;
+	} else {
+		const slot = stopPrimary ? "primary" : "deputy";
+		if (!dynamic[slot]) return;
+		dynamic.stop(dynamic[slot]);
+		dynamic[slot] = null;
 	}
-
-	if (!dynamic.offscreen && dynamic.renderer) {
-		cleanupSkeletonReferences(dynamic.renderer, this);
-	}
-
+	// 旧播放器没有共享容器的清理回调。
+	if (dynamic._decadeSharedDynamic) return;
+	if (!dynamic.primary) this.classList.remove("d-skin");
+	if (!dynamic.deputy) this.classList.remove("d-skin2");
 	if (!dynamic.primary && !dynamic.deputy) {
-		this.classList.remove("d-skin", "d-skin2");
-		this.$dynamicWrap.remove();
+		this.$dynamicWrap?.remove();
+		this.dynamic = null;
 	}
 }
-
-/**
- * 清理AnimationPlayer中skeleton对当前玩家的引用
- * @param {AnimationPlayer} renderer - 动画播放器实例
- * @param {Object} player - 玩家对象
- * @private
- */
-function cleanupSkeletonReferences(renderer, player) {
-	if (!renderer.spine || !renderer.spine.skeletons) return;
-
-	for (const skeleton of renderer.spine.skeletons) {
-		if (skeleton.node && skeleton.node.referNode === player) {
-			skeleton.completed = true;
-			skeleton.node = undefined;
-		}
-	}
+function playerApplyDynamicSkin() {
+	applyDynamicSlots.call(this);
 }
-
-/**
- * 应用动态皮肤
- * @description 根据配置自动应用玩家的动态皮肤
- * @returns {void}
- * @this {Object} 玩家对象
- */
-export function playerApplyDynamicSkin() {
-	const decadeUI = window.decadeUI;
-	if (typeof game.qhly_changeDynamicSkin === "function") {
-		if (this.name1) {
-			game.qhly_changeDynamicSkin(this, undefined, this.name1, false, true);
-		}
-		if (this.doubleAvatar && this.name2) {
-			game.qhly_changeDynamicSkin(this, undefined, this.name2, true, true);
-		}
+function applyDynamicSlots(resume) {
+	const i = window.decadeUI;
+	// 所有权约定：十周年UI的「动态皮肤」开关是总开关。关闭时（含千幻聆音选择的）动皮一律不启动，
+	// 与 onDynamicSkinClick 关闭时停止所有动皮保持一致；开启后才会重新询问千幻聆音。
+	if (!isDynamicSkinEnabled() || null === _status.mode) return void this.stopDynamic?.();
+	if (this.classList.contains("out")) return void this.stopDynamic?.();
+	if (
+		((i.CUR_DYNAMIC ??= 0),
+		(i.MAX_DYNAMIC ??= Number.POSITIVE_INFINITY),
+		!this.dynamic && i.CUR_DYNAMIC >= i.MAX_DYNAMIC)
+	)
 		return;
+	const names = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
+	const qhly = typeof game.qhly_changeDynamicSkin === "function";
+	if (qhly) {
+		// 千幻决定选哪张皮（也可以选择静态皮）；只接管最终播放接口。
+		defineSharedEntries(this);
+		lib.qhly_playdynamic = playerPlayDynamic;
+		lib.qhly_stopdynamic = playerStopDynamic;
 	}
-
-	if (!decadeUI?.config?.dynamicSkin || _status.mode === null) {
-		return;
-	}
-
-	decadeUI.CUR_DYNAMIC ??= 0;
-	decadeUI.MAX_DYNAMIC ??= calculateMaxDynamic();
-
-	if (!this.dynamic && decadeUI.CUR_DYNAMIC >= decadeUI.MAX_DYNAMIC) {
-		return;
-	}
-
-	const dskins = decadeUI.dynamicSkin;
-	if (!dskins) return;
-
-	const avatars = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
-
-	let increased = false;
-
-	avatars.forEach((name, index) => {
-		const skins = dskins[name];
-		if (!skins) return;
-
-		const skinKeys = Object.keys(skins);
-		if (!skinKeys.length) return;
-
-		const skin = skins[skinKeys[0]];
-		if (!skin?.name) return;
-
-		const animation = buildAnimationConfig(skin);
-
-		this.playDynamic(animation, index === 1);
-
-		if (skin.background) {
-			this.$dynamicWrap.style.backgroundImage = `url("${window.decadeUIPath}assets/dynamic/${skin.background}")`;
-		} else {
-			this.$dynamicWrap.style.removeProperty("background-image");
+	names.forEach((name, a) => {
+		const previous = resume?.[a];
+		if (!name || (resume && !previous)) return;
+		if (qhly) {
+			// 5.2.1T 仅从十周年目录读取配置，缺省时会把每位静态武将报为错误。
+			if (lib.extensionPack?.千幻聆音?.version === "5.2.1T" && !pickDynamicSkinName(i.dynamicSkin?.[name])) {
+				return this.stopDynamic?.(a === 0, a === 1);
+			}
+			return game.qhly_changeDynamicSkin(this, undefined, name, a === 1, true);
 		}
-
-		if (!increased) {
-			increased = true;
-			decadeUI.CUR_DYNAMIC++;
-		}
+		// 使用播放前的配置，不能再次给已经偏移过的双将坐标叠加偏移。
+		if (previous?.name === name && previous.sprite) return this.playDynamic(previous.sprite, a === 1, previous.outcropMask);
+		const r = i.dynamicSkin?.[name];
+		if (!r) return;
+		const o = getDynamicSkinChoice(name, r);
+		if (!o) return this.stopDynamic?.(a === 0, a === 1);
+		const s = cloneSkinConfig(r[o], o);
+		if (!s?.name) return;
+		// 与初始化、选择器使用同一份完整配置，交给 playDynamic 规范化新旧字段。
+		const player = s.player || s;
+		this.playDynamic({
+			...s,
+			loop: true,
+			loopCount: -1,
+			player: s._transform === undefined ? player : { ...player, _transform: s._transform },
+		}, a === 1);
 	});
 }
-
-/**
- * 计算最大动皮数量
- * @returns {number} 最大数量
- * @private
- */
-function calculateMaxDynamic() {
-	const isMobile = window.decadeUI?.isMobile?.() ?? false;
-	const baseCount = isMobile ? 2 : 10;
-	const offscreenBonus = window.OffscreenCanvas ? 8 : 0;
-	return baseCount + offscreenBonus;
+function defineSharedEntries(target) {
+	if (!target) return;
+	for (const [key, value] of [["playDynamic", playerPlayDynamic], ["stopDynamic", playerStopDynamic]]) {
+		const descriptor = Object.getOwnPropertyDescriptor(target, key);
+		if (target[key] === value || descriptor?.configurable === false) continue;
+		Object.defineProperty(target, key, {
+			configurable: true,
+			enumerable: true,
+			writable: true,
+			value,
+		});
+	}
 }
-
-/**
- * 构建动画配置
- * @param {Object} skin - 皮肤配置
- * @returns {Object} 动画配置
- * @private
- */
-function buildAnimationConfig(skin) {
-	const animation = {
-		name: skin.name,
-		action: skin.action,
-		loop: true,
-		loopCount: -1,
-		speed: skin.speed ?? 1,
-		filpX: skin.filpX,
-		filpY: skin.filpY,
-		opacity: skin.opacity,
-		x: skin.x,
-		y: skin.y,
-		scale: skin.scale,
-		angle: skin.angle,
-		hideSlots: skin.hideSlots,
-		clipSlots: skin.clipSlots,
+function setupDynamicSkinOutHook() {
+	const suspended = new WeakMap();
+	const proto = lib.element.player;
+	const originalOut = proto.out;
+	const originalIn = proto.in;
+	proto.out = function (...args) {
+		const wasOut = this.classList.contains("out");
+		const result = originalOut.apply(this, args);
+		if (!wasOut && this.dynamic && this.classList.contains("out")) {
+			const state = getSharedDynamicRenderer().playerStates.get(this);
+			const slots = ["primary", "deputy"].map((slot, index) => this.dynamic?.[slot] && {
+				name: index ? this.name2 : this.name1,
+				sprite: state?.records[slot]?.sourceSprite,
+				outcropMask: state?.outcropMask,
+			});
+			if (slots.some(Boolean)) suspended.set(this, slots);
+			this.stopDynamic?.();
+		}
+		return result;
+	};
+	if (typeof originalIn === "function") proto.in = function (...args) {
+		const result = originalIn.apply(this, args);
+		const slots = suspended.get(this);
+		if (slots && !this.classList.contains("out")) {
+			suspended.delete(this);
+			applyDynamicSlots.call(this, slots);
+		}
+		return result;
 	};
 
-	if (skin.alpha !== undefined) {
-		animation.alpha = skin.alpha;
-	}
-	if (skin.unpackPremultipliedAlpha !== undefined) {
-		animation.unpackPremultipliedAlpha = skin.unpackPremultipliedAlpha;
-	}
-
-	if (skin.player || skin._transform !== undefined) {
-		animation.player = {
-			...(skin.player || {}),
-			...(skin._transform !== undefined && { _transform: skin._transform }),
-		};
-	}
-
-	return animation;
+	// 千幻聆音会在 arenaReady 中把 playDynamic/stopDynamic 以及现有玩家
+	// 实例重新定义为它自己的逐 Canvas 旧播放器。等所有 arenaReady 回调
+	// 执行完后恢复统一入口：千幻仍可选择皮肤、整理配置，但最终播放状态、
+	// renderer 消息和 Canvas 必须由十周年UI共享播放器持有。
+	const restoreSharedDynamicEntry = () => {
+		// 千幻的换肤预览和大头像不一定是 game.player，而是直接调用这两个
+		// 公开函数；它们也必须进入同一共享播放入口，否则仍会实例化旧
+		// DynamicPlayer/AnimationPlayer 并用固定 runtime 解析新版 atlas。
+		lib.qhly_playdynamic = playerPlayDynamic;
+		lib.qhly_stopdynamic = playerStopDynamic;
+		// 千幻 5.2.1T 在调用 playDynamic 后会直接操作 dynamic 和 $dynamicWrap。
+		// 关闭时在它开始换肤前返回，避免对未创建的槽位继续写入背景。
+		const changeSkin = game.qhly_changeDynamicSkin;
+		if (typeof changeSkin === "function" && !changeSkin._decadeGuarded) {
+			const guarded = function (target, ...args) {
+				if (!isDynamicSkinEnabled() && (typeof target === "string" || !canPlayDynamic(target))) return;
+				return changeSkin.call(this, target, ...args);
+			};
+			guarded._decadeGuarded = true;
+			game.qhly_changeDynamicSkin = guarded;
+		}
+		defineSharedEntries(lib.element.player);
+		for (const player of game.players || []) {
+			const oldDynamic = player.dynamic;
+			const primary = oldDynamic && !oldDynamic._decadeSharedDynamic ? oldDynamic.primary : null;
+			const deputy = oldDynamic && !oldDynamic._decadeSharedDynamic ? oldDynamic.deputy : null;
+			defineSharedEntries(player);
+			// 千幻可能已在本回调之前创建并播放了旧逐 Canvas 动皮；只恢复
+			// 函数还不够，要把当前正在播放的配置一并迁移到共享播放器。
+			if (primary || deputy) {
+				try {
+					oldDynamic.stopAll?.();
+					oldDynamic.canvas?.remove?.();
+				} catch (error) {
+					console.warn("[十周年UI] 停止千幻旧动皮播放器失败", error);
+				}
+				player.dynamic = null;
+				if (!isDynamicSkinEnabled()) {
+					player.classList.remove("d-skin", "d-skin2");
+					player.$dynamicWrap?.remove();
+					continue;
+				}
+				if (primary) playerPlayDynamic.call(player, primary.player || primary, false);
+				if (deputy) playerPlayDynamic.call(player, deputy.player || deputy, true);
+			}
+		}
+	};
+	lib.arenaReady?.push?.(() => setTimeout(restoreSharedDynamicEntry, 0));
 }
+export { playerApplyDynamicSkin, playerPlayDynamic, playerStopDynamic, setupDynamicSkinOutHook };

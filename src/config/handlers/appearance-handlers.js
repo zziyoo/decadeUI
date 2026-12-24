@@ -4,7 +4,10 @@
  * @module config/handlers/appearance-handlers
  */
 import { lib, game, ui, _status } from "noname";
+import { saveDynamicSkinPreference } from "../dynamicSkinPreference.js";
 import { UI_ANIMATION } from "../../constants.js";
+import { applyDynamicBackgroundConfig } from "../../animation/backgroundAnimation.js";
+import { refreshSharedDynamicZoomCompatibility } from "../../animation/SharedDynamicPlayer.js";
 
 /**
  * 扩展开关点击处理
@@ -47,7 +50,7 @@ export function onNewDecadeStyleUpdate() {
 	if (!window.decadeUI) return;
 	const style = lib.config.extension_十周年UI_newDecadeStyle;
 	ui.arena.dataset.newDecadeStyle = style;
-	const decadeLayoutStyles = ["on", "othersOff", "onlineUI", "babysha", "codename"];
+	const decadeLayoutStyles = ["on", "othersOff", "onlineUI", "babysha", "codename", "threedol"];
 	ui.arena.dataset.decadeLayout = decadeLayoutStyles.includes(style) ? "on" : "off";
 }
 
@@ -79,6 +82,7 @@ export function onOutcropSkinClick(item) {
 	game.saveConfig("extension_十周年UI_outcropSkin", item);
 	if (window.decadeUI) {
 		ui.arena.dataset.outcropSkin = item;
+		onDynamicSkinOutcropUpdate();
 		decadeUI.clearOutcropCache?.();
 		const players = [...(game.players || []), ...(game.dead || [])];
 		players.forEach(player => {
@@ -101,6 +105,7 @@ export function onOutcropSkinUpdate() {
 	if (!window.decadeUI) return;
 	const style = lib.config.extension_十周年UI_outcropSkin;
 	ui.arena.dataset.outcropSkin = style;
+	onDynamicSkinOutcropUpdate();
 	decadeUI.updateAllOutcropAvatars?.(style);
 }
 
@@ -182,9 +187,23 @@ export function onMeanPrettifyClick(bool) {
  * @param {boolean} value - 是否开启
  */
 export function onDynamicSkinClick(value) {
-	game.saveConfig("extension_十周年UI_dynamicSkin", value);
-	lib.config.dynamicSkin = value;
-	game.saveConfig("dynamicSkin", value);
+	saveDynamicSkinPreference(value);
+	if (window.decadeUI) {
+		decadeUI.config.dynamicSkin = !!value;
+		const players = [...new Set([...(game.players || []), ...(game.dead || [])].filter(Boolean))];
+		if (value) players.forEach(player => player._decadeUIApplyDynamicSkin?.());
+		else players.forEach(player => player.stopDynamic?.());
+	}
+}
+
+export function onDynamicSkinZoomCompatClick(enabled) {
+	game.saveConfig("extension_十周年UI_dynamicSkinZoomCompat", !!enabled);
+	refreshSharedDynamicZoomCompatibility();
+}
+
+export function onDynamicBackgroundClick(value) {
+	game.saveConfig("extension_十周年UI_dynamicBackground", value);
+	applyDynamicBackgroundConfig(value);
 }
 
 /**
@@ -192,12 +211,16 @@ export function onDynamicSkinClick(value) {
  */
 export function onDynamicSkinOutcropUpdate() {
 	if (!window.decadeUI) return;
-	const enable = lib.config.extension_十周年UI_dynamicSkinOutcrop;
-	ui.arena.dataset.dynamicSkinOutcrop = enable ? "on" : "off";
-	game.players?.forEach(player => {
+	// 「动皮露头」是独立开关；「露头样式」只决定样式（未选择时用十周年样式）。
+	const toggled = !!lib.config.extension_十周年UI_dynamicSkinOutcrop;
+	const configured = lib.config.extension_十周年UI_outcropSkin;
+	const enable = toggled ? (configured && configured !== "off" ? configured : "shizhounian") : false;
+	decadeUI.config.dynamicSkinOutcrop = enable;
+	if (ui.arena) ui.arena.dataset.dynamicSkinOutcrop = toggled ? "on" : "off";
+	[...(game.players || []), ...(game.dead || [])].forEach(player => {
 		if (player.dynamic) {
 			player.dynamic.outcropMask = enable;
-			player.dynamic.update(false);
+			player.dynamic.update(true);
 		}
 	});
 }

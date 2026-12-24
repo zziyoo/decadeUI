@@ -156,6 +156,7 @@ function setupIdentityDisplay(realIdentity, player) {
 				/** @type {Record<string, string>} */
 				const srcMap = {
 					onlineUI: "image/styles/online/identity2_",
+					threedol: "image/styles/online/identity2_",
 					babysha: "image/styles/baby/identity3_",
 					on: "image/styles/decade/identity_",
 					othersOff: "image/styles/decade/identity_",
@@ -188,6 +189,7 @@ export function createPlayerElement(position, noclick) {
 		node: {
 			avatar: ui.create.div(".primary-avatar", player, ui.click.avatar).hide(),
 			avatar2: ui.create.div(".deputy-avatar", player, ui.click.avatar2).hide(),
+			cap: element.create("cap", player),
 			turnedover: element.create("turned-over", player),
 			framebg: ui.create.div(".framebg", player),
 			intro: ui.create.div(".intro", player),

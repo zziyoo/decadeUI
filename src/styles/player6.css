@@ -89,7 +89,8 @@
 .player.selectable:not(.selected):not(.target)::before {
 	animation-duration: 0.9s;
 	opacity: 1;
-}
+
+	z-index: 2;}
 
 /* 目标状态 - 红色光效 */
 .player::after,
@@ -126,7 +127,7 @@
 	opacity: 0;
 	transition: opacity 0.3s ease-in-out;
 	pointer-events: none;
-	z-index: 66;
+	z-index: 8;
 }
 
 .player.un-selectable:not(.selectable) > .mask {
@@ -144,7 +145,7 @@
 	background-size: cover;
 	background-position-x: -120px;
 	transition-duration: 0.4s;
-	z-index: 86;
+	z-index: 8;
 }
 
 .player.linked2 > .chain {
@@ -180,7 +181,7 @@
 	width: 37px;
 	height: 128px;
 	transition: none;
-	z-index: 88;
+	z-index: 6;
 }
 
 .player.connect > div:not(.avatar):not(.name):not(.nameol):not(.hp):not(.room):not(.gaming):not(.identity).camp-wrap,
@@ -462,7 +463,7 @@
 		1px -1px 0px #000,
 		-1px 1px 0px #000;
 	background: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.4) 20%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0.4) 80%, transparent 100%);
-	z-index: 80;
+	z-index: 6;
 }
 
 .player > .name.name2:empty,
@@ -481,7 +482,7 @@
 	font-family: "shousha";
 	text-shadow: 0 0 2px black;
 	background: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.4) 40%, rgba(0, 0, 0, 0.4) 60%, transparent 100%);
-	z-index: 89;
+	z-index: 7;
 	pointer-events: none;
 }
 
@@ -503,7 +504,7 @@
 		transform 0.1s linear,
 		opacity 0.1s linear,
 		height 0.1s linear;
-	z-index: 88;
+	z-index: 7;
 }
 
 /* 血量高度 */
@@ -574,7 +575,7 @@
 		0.3px 0px 1.8px #332c18,
 		0.3px 0px 1.8px #332c18,
 		0.3px 0px 1.8px #332c18;
-	z-index: 100;
+	z-index: 12;
 }
 
 .player.connect > div:not(.avatar):not(.name):not(.nameol):not(.hp):not(.room):not(.gaming):not(.identity).hp-wrap {
@@ -686,7 +687,8 @@
 	background-position: top;
 	border-radius: 8px;
 	transition-property: opacity, transform;
-}
+
+	z-index: 6;}
 
 .player.fullskin2 > .primary-avatar {
 	width: 50%;
@@ -710,7 +712,8 @@
 	background-position: top;
 	border-radius: 0 8px 8px 0;
 	transition-property: opacity, transform;
-}
+
+	z-index: 6;}
 
 /* 隐藏状态 */
 .player.unseen > .primary-avatar,
@@ -768,7 +771,7 @@
 	background-size: cover;
 	background-repeat: no-repeat;
 	pointer-events: none;
-	z-index: 60;
+	z-index: 5;
 }
 
 .player > .dynamic-wrap > .animation-player {
@@ -844,7 +847,7 @@
 	width: 18px;
 	height: auto;
 	padding-bottom: 0;
-	z-index: 88;
+	z-index: 7;
 	transition-property: opacity, transform, background;
 }
 
@@ -953,7 +956,7 @@
 	flex-direction: column;
 	flex-wrap: wrap-reverse;
 	align-content: flex-end;
-	z-index: 88;
+	z-index: 6;
 }
 
 /* 九宫格拉伸：边角不变形，中间随文字自适应 */
@@ -1066,7 +1069,7 @@
 	width: auto;
 	height: 0;
 	padding-bottom: 0;
-	z-index: 99;
+	z-index: 7;
 }
 
 .player[data-position="0"] > .judges,
@@ -1186,7 +1189,7 @@
 		0 0 2px #000,
 		0 0 5px #000,
 		0 0 10px #000;
-	z-index: 89;
+	z-index: 7;
 	pointer-events: none;
 	transform: scale(1.2);
 }
@@ -1227,7 +1230,7 @@
 	text-align: center;
 	text-shadow: none;
 	border-radius: 0px;
-	z-index: 89;
+	z-index: 6;
 	transition: transform, opacity;
 }
 
@@ -1259,7 +1262,7 @@
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
 	background-position: center;
-	z-index: 89;
+	z-index: 7;
 	transform: none;
 	transition: none;
 }
@@ -1311,7 +1314,7 @@
 .player > .damage {
 	width: 100%;
 	text-shadow: none;
-	z-index: 91;
+	z-index: 15;
 	opacity: 0;
 	transform: scale(0.7);
 	transition: all 0.3s ease-out;
@@ -1350,7 +1353,7 @@
 	top: auto;
 	bottom: -10px;
 	width: 100%;
-	z-index: 88;
+	z-index: 14;
 }
 
 .player[data-position="0"] > .timerbar {
@@ -1384,7 +1387,7 @@
 	font-size: 32px;
 	font-family: "xinwei";
 	text-align: center;
-	z-index: 89;
+	z-index: 14;
 }
 
 /** 死亡状态 */
@@ -1423,7 +1426,8 @@
 	background-position: center;
 	transform: rotate(-15deg);
 	opacity: 0;
-}
+
+	z-index: 7;}
 
 .player.opposite-camp > .died-identity {
 	color: rgb(50, 50, 210);
@@ -1436,20 +1440,18 @@
 }
 
 /** 获得技能显示 */
+
 .player > .gain-skill {
 	position: absolute;
 	left: 15px;
 	right: 15px;
-	bottom: calc(3% + 81px);
 	max-height: calc(97% - 81px);
+	bottom: calc(3% + 81px);
+	color: rgb(255, 255, 200);
 	font-size: 20px;
 	font-family: yuanli;
-	color: rgb(255, 255, 200);
 	text-align: center;
-	text-shadow:
-		0 0 3px rgba(0, 0, 0, 0.8),
-		0 0 6px rgba(0, 0, 0, 0.6);
-	z-index: 87;
+	z-index: 7;
 }
 
 #arena.decadeUI[data-gain-skills-visible="off"] > .player > .gain-skill,
@@ -1469,7 +1471,7 @@
 	background: url("../../image/ui/mask/turn_over_mask.png") no-repeat;
 	background-size: cover;
 	pointer-events: none;
-	z-index: 62;
+	z-index: 6;
 }
 
 .player.turnedover > .turned-over {
@@ -1482,7 +1484,7 @@
 
 /* 边框 */
 .player > .framebg {
-	z-index: 63;
+	z-index: 8;
 }
 
 /** 身份标记框 */
@@ -1496,7 +1498,7 @@
 	left: 16%;
 	width: 68%;
 	height: auto;
-	z-index: 99;
+	z-index: 9;
 }
 
 .player > .identity-mark-box > .identity-mark-item {
@@ -1539,7 +1541,7 @@
 	border-image-source: url("../../image/ui/dialog/chat_bubble.png");
 	box-sizing: border-box;
 	word-break: break-all;
-	z-index: 99;
+	z-index: 9;
 }
 
 /** Tip提示 */
@@ -1549,7 +1551,7 @@
 	width: 82% !important;
 	right: 2px;
 	bottom: 100px;
-	z-index: 110 !important;
+	z-index: 10 !important;
 }
 
 .player .tipContainer > .tip {

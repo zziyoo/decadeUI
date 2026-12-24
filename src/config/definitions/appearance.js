@@ -4,7 +4,8 @@
  * @module config/definitions/appearance
  */
 import { createCollapseTitle, createCollapseEnd } from "../utils.js";
-import { onExtensionToggleClick, onExtensionToggleUpdate, onNewDecadeStyleClick, onNewDecadeStyleUpdate, onOutcropSkinClick, onOutcropSkinUpdate, onBorderLevelUpdate, onAloneEquipUpdate, onMeanPrettifyClick, onDynamicSkinClick, onDynamicSkinOutcropUpdate } from "../handlers/appearance-handlers.js";
+import { dynamicBackgroundItems } from "../../animation/backgroundAnimation.js";
+import { onExtensionToggleClick, onExtensionToggleUpdate, onNewDecadeStyleClick, onNewDecadeStyleUpdate, onOutcropSkinClick, onOutcropSkinUpdate, onBorderLevelUpdate, onAloneEquipUpdate, onMeanPrettifyClick, onDynamicBackgroundClick, onDynamicSkinClick, onDynamicSkinOutcropUpdate, onDynamicSkinZoomCompatClick } from "../handlers/appearance-handlers.js";
 import { game, ui } from "noname";
 
 /**
@@ -53,7 +54,7 @@ export const outward_title = createCollapseTitle("outward_title", "整体外观"
  */
 export const newDecadeStyle = {
 	name: "切换样式",
-	intro: "切换武将边框样式和界面布局，选择不同设置后游戏会自动重启，电脑端支持alt+123456快捷切换",
+	intro: "切换武将边框样式和界面布局，选择不同设置后游戏会自动重启，电脑端支持Alt+1~7 快捷切换",
 	init: "on",
 	item: {
 		on: "十周年",
@@ -62,6 +63,7 @@ export const newDecadeStyle = {
 		onlineUI: "online",
 		babysha: "欢乐三国杀",
 		codename: "名将杀",
+		threedol: "ol3d",
 	},
 	onclick: onNewDecadeStyleClick,
 	update: onNewDecadeStyleUpdate,
@@ -135,6 +137,13 @@ export const meanPrettify = {
 	onclick: onMeanPrettifyClick,
 };
 
+export const dynamicBackground = {
+	name: "动态背景",
+	init: "off",
+	item: dynamicBackgroundItems,
+	onclick: onDynamicBackgroundClick,
+};
+
 /**
  * 动态皮肤配置
  * @type {Object}
@@ -152,8 +161,16 @@ export const dynamicSkin = {
  */
 export const dynamicSkinOutcrop = {
 	name: "动皮露头",
+	intro: "开启后动态皮肤使用「露头样式」所选的样式；未选择露头样式时使用十周年样式",
 	init: false,
 	update: onDynamicSkinOutcropUpdate,
+};
+
+export const dynamicSkinZoomCompat = {
+	name: "缩放兼容",
+	intro: "安装了「皮肤切换」扩展且动皮错位时打开；未安装该扩展请保持关闭",
+	init: false,
+	onclick: onDynamicSkinZoomCompatClick,
 };
 
 /**
@@ -197,8 +214,10 @@ export const appearanceConfigs = {
 	borderLevel,
 	aloneEquip,
 	meanPrettify,
+	dynamicBackground,
 	dynamicSkin,
 	dynamicSkinOutcrop,
+	dynamicSkinZoomCompat,
 	killEffect,
 	actionText,
 	outward_title_end,
