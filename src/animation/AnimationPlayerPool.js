@@ -10,11 +10,12 @@ import { AnimationPlayer } from "./AnimationPlayer.js";
 export class PendingCardAnimation {
 	constructor(player) {
 		this.player = player;
+		this.generation = player._cardGeneration;
 		this.cancelled = false;
 	}
 
 	get completed() {
-		return this.cancelled || this.player._cardReleased || !!this.node?.completed;
+		return this.cancelled || this.player._cardReleased || this.generation !== this.player._cardGeneration || !!this.node?.completed;
 	}
 
 	stop() {
@@ -64,8 +65,17 @@ export class AnimationPlayerPool {
 
 	createPlayer(element) {
 		if (this.animations.length >= this.size) return null;
-		const ap = new AnimationPlayer(this.pathPrefix);
+		let ap = this.idlePlayer;
+		this.idlePlayer = null;
+		if (ap && (!ap.gl || ap.gl.isContextLost?.())) {
+			ap.destroy();
+			ap = null;
+		}
+		ap ||= new AnimationPlayer(this.pathPrefix);
 		if (!ap.gl) return null;
+		ap._cardGeneration = (ap._cardGeneration ?? 0) + 1;
+		ap._cardReleased = false;
+		ap.resized = false;
 		ap._cardElement = element;
 		ap.canvas.style.visibility = "hidden";
 		ap.canvas.style.backgroundColor = "transparent";
@@ -81,13 +91,23 @@ export class AnimationPlayerPool {
 
 	releasePlayer(ap) {
 		if (!ap || ap._cardReleased) return;
+		const reusable = !ap.running && ap.nodes.length === 0 &&
+			ap._pendingCardLoads.size === 0 && ap.gl && !ap.gl.isContextLost?.();
 		ap._cardReleased = true;
 		ap._pendingCardLoads.clear();
 		const element = ap._cardElement;
 		if (element?._ap === ap) delete element._ap;
 		const index = this.animations.indexOf(ap);
 		if (index !== -1) this.animations.splice(index, 1);
-		ap.destroy();
+		ap._cardElement = null;
+		ap.onIdle = null;
+		ap.canvas.style.visibility = "hidden";
+		// 原版卡牌池复用 WebGL；连续出牌不应反复创建、loseContext。
+		// 保留一份闲置实例，超额、失效或仍有在途加载的实例照旧销毁。
+		if (reusable && !this.idlePlayer) {
+			ap.canvas.remove();
+			this.idlePlayer = ap;
+		} else ap.destroy();
 	}
 
 	playOnPlayer(ap, element, animation, position) {
@@ -103,7 +123,9 @@ export class AnimationPlayerPool {
 		const requests = [request];
 		ap._pendingCardLoads.set(sprite.name, requests);
 		const fileType = this.assetTypes.get(sprite.name) || sprite.skelType || (sprite.json ? "json" : "skel");
+		const generation = ap._cardGeneration;
 		const finish = loaded => {
+			if (ap._cardGeneration !== generation || ap._cardReleased) return;
 			ap._pendingCardLoads.delete(sprite.name);
 			if (ap._cardReleased || !element.isConnected) return this.releasePlayer(ap);
 			for (const request of requests) {

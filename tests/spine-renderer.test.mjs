@@ -25,6 +25,8 @@ class WebGL2RenderingContext {
   getError() { return 0; }
   viewport() {}
   clearColor() {}
+  colorMask() {}
+  stencilMask() {}
   clear() {}
   disable() {}
 }
@@ -273,4 +275,19 @@ test('动皮坐标仍保留 130×175.5 设计尺寸、比例坐标和随容器�
   assert.equal(node.renderX, (130 * 0.25 + 10) * 4);
   assert.equal(node.renderY, 0.75 * 702);
   node.destroy();
+});
+
+test("frame clear resets scissor and color write mask before clearing a reused surface",()=>{
+ const {renderer}=createRenderer();
+ const calls=[];
+ const gl=renderer.gl;
+ gl.SCISSOR_TEST=11;gl.STENCIL_TEST=12;gl.COLOR_BUFFER_BIT=13;
+ gl.disable=value=>calls.push(["disable",value]);
+ gl.colorMask=(...args)=>calls.push(["colorMask",...args]);
+ gl.clear=value=>calls.push(["clear",value]);
+ renderer.render(0);
+ const clear=calls.findIndex(c=>c[0]==="clear");
+ assert.ok(clear>=0);
+ assert.ok(calls.slice(0,clear).some(c=>c[0]==="disable"&&c[1]===11));
+ assert.ok(calls.slice(0,clear).some(c=>c[0]==="colorMask"&&c.slice(1).every(v=>v===true)));
 });

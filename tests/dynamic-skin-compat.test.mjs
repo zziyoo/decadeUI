@@ -209,3 +209,16 @@ test('千幻全屏大头像保留原播放器的 400% 画布和清理入口，�
   const p=new Player();p.classList.add('player');game.qhly_changeDynamicSkin(p);
   assert.equal(p.dynamic._decadeSharedDynamic,true);p.stopDynamic();
 });
+
+test("arenaReady may define methods on a DOM prototype whose classList getter rejects the receiver", t=>{
+  // Browser Player.prototype inherits Element.prototype.classList but has no native Element brand.
+  const proto=lib.element.player;
+  Object.defineProperty(proto,"classList",{configurable:true,get(){throw new TypeError("Illegal invocation");}});
+  t.after(()=>delete proto.classList);
+  const original=globalThis.setTimeout;
+  try {
+    globalThis.setTimeout=fn=>{fn();return 0;};
+    assert.doesNotThrow(()=>lib.arenaReady.at(-1)());
+  } finally {globalThis.setTimeout=original;}
+  assert.equal(proto.playDynamic,playerPlayDynamic);
+});

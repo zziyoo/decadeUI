@@ -46,7 +46,7 @@ class Box {
   querySelectorAll(){return []}
 }
 class Canvas extends Box {
-  gl = { lost:false, isContextLost(){return this.lost}, NO_ERROR:0, getError(){return 0}, viewport(){},clear(){},clearColor(){},disable(){} };
+  gl = { lost:false, isContextLost(){return this.lost}, NO_ERROR:0, getError(){return 0}, viewport(){},clear(){},clearColor(){},disable(){},colorMask(){} };
   getContext(){return this.gl}
 }
 Object.assign(globalThis, {

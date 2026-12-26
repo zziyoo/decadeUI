@@ -418,6 +418,16 @@
 	opacity: 0;
 }
 
+/* 普通技能名使用原来的纯白字与阴影；防止 WebView 将继承的 stroke
+   盖住细笔画。富文本子节点仍保留自身的 nature 色。 */
+#arena > .damage.skill-popup > :is(.char-left, .char-right),
+#arena > .player > .damage.skill-popup > :is(.char-left, .char-right) {
+	color: #ffffff !important;
+	-webkit-text-fill-color: #ffffff !important;
+	-webkit-text-stroke: 0 !important;
+	text-shadow: 0 0 4px #000;
+}
+
 /* 左边字符：从左侧飞入 */
 .damage.skill-popup > .char-left {
 	animation: skill-char-from-left 0.4s ease-out forwards;

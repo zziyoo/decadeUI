@@ -2436,6 +2436,9 @@ class SpineRenderer {
         // 即使没有活跃节点也要清除画布，避免旧画面残留
         // （pack 切换时旧 dyContainer.visible=false 后、新 pack cells 恢复前的空窗期）
         gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.disable(gl.SCISSOR_TEST);
+        gl.disable(gl.STENCIL_TEST);
+        gl.colorMask(true, true, true, true);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (this._emptyFrames > 30) {
@@ -2452,10 +2455,11 @@ class SpineRenderer {
       this._emptyFrames = 0;
 
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
       gl.disable(gl.SCISSOR_TEST);
       gl.disable(gl.STENCIL_TEST);
+      gl.colorMask(true, true, true, true);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
 
       // 更新和渲染每个节点
       for (const node of activeNodes) {

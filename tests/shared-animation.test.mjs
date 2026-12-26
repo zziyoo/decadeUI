@@ -489,3 +489,30 @@ test("card canvas stays hidden until a transparent, drawn frame; zero size stays
  assert.equal(canvas.style.visibility,"hidden");
  assert.equal(calls.some(c=>c[0]==="draw"),false);
 });
+
+test("sequential card effects reuse a bounded idle WebGL surface without losing context", async()=>{
+ const {AnimationPlayerPool,PendingCardAnimation}=await import("../src/animation/AnimationPlayerPool.js");
+ const pool=Object.assign(Object.create(AnimationPlayerPool.prototype),{size:4,animations:[],assetTypes:new Map()});
+ let destroyed=0;
+ const owner=new HTMLElement("card"),canvas=new HTMLCanvasElement();owner.appendChild(canvas);
+ const ap={canvas,gl:{isContextLost:()=>false},nodes:[],running:false,_cardElement:owner,_cardGeneration:1,_pendingCardLoads:new Map(),destroy(){destroyed++;}};
+ owner._ap=ap;pool.animations.push(ap);
+ const stale=new PendingCardAnimation(ap);
+ pool.releasePlayer(ap);
+ assert.equal(destroyed,0);
+ assert.equal(owner._ap,undefined);
+ for(let i=0;i<100;i++){
+  const card=new HTMLElement("card");
+  assert.equal(pool.createPlayer(card),ap);
+  assert.equal(card._ap,ap);assert.equal(stale.completed,true);
+  assert.equal(canvas.style.visibility,"hidden");
+  pool.releasePlayer(ap);
+  assert.equal(card._ap,undefined);
+ }
+ assert.equal(destroyed,0);assert.equal(pool.animations.length,0);
+ // Incomplete loads must never be recycled into a different card.
+ const next=new HTMLElement("card");pool.createPlayer(next);
+ ap._pendingCardLoads.set("cold",[]);
+ pool.releasePlayer(ap);
+ assert.equal(destroyed,1);
+});

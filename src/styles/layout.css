@@ -950,6 +950,7 @@ body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 
 	background-repeat: no-repeat;
 	background-size: 100% 100%;
 	pointer-events: none;
-	/* 圆顶仅作底层装饰，不与武将框、身份和技能层争抢。 */
-	z-index: 0 !important;
+	/* 旧版手杀仅裁剪动皮，不叠加独立顶框。共享圆弧遮罩仍在，
+	   隐藏这一额外 DOM 贴图以免穿透独立层叠上下文。 */
+	display: none !important;
 }

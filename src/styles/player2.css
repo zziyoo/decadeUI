@@ -1284,8 +1284,8 @@
 	color: #ffffff;
 	background: none;
 	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 1px #000;
-	text-shadow: 0 0 2px #000, 0 0 2px #000;
+	-webkit-text-stroke: 0 transparent;
+	text-shadow: 0 0 4px #000;
 	opacity: 1;
 	transform: none;
 	transition: none;
@@ -1295,8 +1295,8 @@
 	color: #ffffff;
 	background: none;
 	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 1px #000;
-	text-shadow: 0 0 2px #000, 0 0 2px #000;
+	-webkit-text-stroke: 0 transparent;
+	text-shadow: 0 0 4px #000;
 	opacity: 1;
 	transform: none;
 	transition: none;

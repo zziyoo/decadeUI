@@ -168,7 +168,9 @@ function applyDynamicSlots(resume) {
 }
 let qhlyNativePlay, qhlyNativeStop;
 function isQhlyBigAvatar(target) {
-	return target?.classList?.contains("qh-isBigAvatar") && !game.players?.includes(target) && !game.dead?.includes(target);
+	// lib.element.player can itself inherit DOM getters but has no native Element receiver.
+	if (!target || target === lib.element?.player || !(target instanceof Element)) return false;
+	return target.classList.contains("qh-isBigAvatar") && !game.players?.includes(target) && !game.dead?.includes(target);
 }
 function qhlyPlayEntry(...args) {
 	if (isQhlyBigAvatar(this) && qhlyNativePlay && qhlyNativeStop) {
