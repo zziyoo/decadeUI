@@ -66,7 +66,7 @@ function pushAnimationDebug(type, payload) {
 function exposeNewDuilibCompat() {
 	if (typeof globalThis == "undefined") return;
 	const compat = globalThis.newDuilib || {};
-	Object.assign(compat, {
+	const fallback = {
 		throttle,
 		observeSize,
 		lerp,
@@ -77,7 +77,11 @@ function exposeNewDuilibCompat() {
 		AnimationPlayerPool,
 		DynamicPlayer,
 		DynamicWorkers,
-	});
+	};
+	// 皮肤切换可能已经创建了完整的播放器与活跃 Worker；兼容入口只补缺失属性。
+	for (const [key, value] of Object.entries(fallback)) {
+		if (!(key in compat)) compat[key] = value;
+	}
 	if (!Number.isFinite(compat.BUILT_ID)) compat.BUILT_ID = BUILT_ID;
 	globalThis.newDuilib = compat;
 	if (!globalThis.duilib) globalThis.duilib = compat;

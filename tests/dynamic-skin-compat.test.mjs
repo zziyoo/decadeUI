@@ -177,3 +177,35 @@ test('千幻开局旧初始化独立重复计数，八个同角色仍可全部�
   for(const p of players){p.stopDynamic();decadeUI.CUR_DYNAMIC--;}
   assert.equal(decadeUI.CUR_DYNAMIC,0);
 });
+
+test('千幻全屏大头像保留原播放器的 400% 画布和清理入口，普通对局不回退', async t => {
+  const big=new Box();big.classList.add('qh-isBigAvatar');
+  const calls=[];
+  const nativePlay=function(sprite,deputy,cutdybg,ignoreClip){
+    calls.push(['play',sprite,deputy,cutdybg,ignoreClip]);
+    this.dynamic={primary:{name:sprite},canvas:new Box()};
+    this.dynamic.canvas.style.width='400%';this.dynamic.canvas.style.height='223%';
+  };
+  const nativeStop=function(){calls.push(['stop']);this.dynamic=null;};
+  lib.qhly_playdynamic=nativePlay;lib.qhly_stopdynamic=nativeStop;
+  lib.config.qhly_fullscreenDynamic=true;
+  t.after(()=>{delete lib.config.qhly_fullscreenDynamic;});
+  game.qhly_changeDynamicSkin=(target)=>target.playDynamic('whole-screen',false,true,true);
+  lib.arenaReady.at(-1)();
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const factory=t.mock.method(shared,'createPreviewRenderer',()=>assert.fail('fullscreen must use QHLY owner'));
+  game.qhly_changeDynamicSkin(big);
+  assert.equal(big.dynamic.canvas.style.width,'400%');
+  assert.equal(big.dynamic.canvas.style.height,'223%');
+  assert.deepEqual(calls,[['play','whole-screen',false,true,true]]);
+  assert.equal(factory.mock.calls.length,0);
+  lib.config.qhly_fullscreenDynamic=false;
+  big.stopDynamic();
+  assert.equal(big.dynamic,null);assert.deepEqual(calls.at(-1),['stop']);
+  lib.config.qhly_fullscreenDynamic=true;
+  lib.qhly_playdynamic.call(big,'direct',false,false,false);
+  assert.equal(big.dynamic.canvas.style.width,'400%');
+  lib.qhly_stopdynamic.call(big);
+  const p=new Player();p.classList.add('player');game.qhly_changeDynamicSkin(p);
+  assert.equal(p.dynamic._decadeSharedDynamic,true);p.stopDynamic();
+});

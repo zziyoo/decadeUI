@@ -68,6 +68,11 @@ const { playSkillEffect } = await import("../src/effects/skill.js");
 const { playerSkill } = await import("../src/overrides/player/animations.js");
 const name = "effect_xianding";
 assetList.splice(0, assetList.length, { name, fileType: "json" });
+// 皮肤切换在十周年之前已提供这些构造器及活着的 Worker。
+const foreignWorker = { capacity: 2 };
+const foreignDuilib = { DynamicPlayer: class ForeignDynamicPlayer {}, AnimationPlayer: class ForeignAnimationPlayer {}, DynamicWorkers: [foreignWorker], BUILT_ID: 37 };
+const foreignEntries = { ...foreignDuilib };
+globalThis.newDuilib = foreignDuilib;
 setupGameAnimation(lib, game, ui, get, ai, _status);
 decadeUI.effect = { skill: playSkillEffect };
 const ap = decadeUI.animation;
@@ -457,4 +462,11 @@ test("普通 Spine 特效沿用旧透明合成，动态皮肤与独立画布默�
 	};
 	new SpineRenderer(fallback, { premultipliedAlpha: true });
 	assert.deepEqual(fallback.contextRequests.map(({ type, options }) => [type, options.premultipliedAlpha]), [["webgl2", true], ["webgl", true]]);
+});
+
+test("已有皮肤切换播放器和活跃 Worker 不能被十周年兼容对象覆盖", () => {
+	assert.equal(globalThis.newDuilib, foreignDuilib);
+	for (const [key, value] of Object.entries(foreignEntries)) assert.equal(globalThis.newDuilib[key], value, key);
+	assert.equal(globalThis.newDuilib.DynamicWorkers[0], foreignWorker);
+	assert.equal(typeof globalThis.newDuilib.lerp, "function");
 });

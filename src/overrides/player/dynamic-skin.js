@@ -136,8 +136,7 @@ function applyDynamicSlots(resume) {
 		ensureQhlyChangeSkinGuard();
 		// 千幻决定选哪张皮（也可以选择静态皮）；只接管最终播放接口。
 		defineSharedEntries(this);
-		lib.qhly_playdynamic = playerPlayDynamic;
-		lib.qhly_stopdynamic = playerStopDynamic;
+		installQhlyDynamicEntries();
 	}
 	names.forEach((name, a) => {
 		const previous = resume?.[a];
@@ -167,9 +166,39 @@ function applyDynamicSlots(resume) {
 		}, a === 1);
 	});
 }
+let qhlyNativePlay, qhlyNativeStop;
+function isQhlyBigAvatar(target) {
+	return target?.classList?.contains("qh-isBigAvatar") && !game.players?.includes(target) && !game.dead?.includes(target);
+}
+function qhlyPlayEntry(...args) {
+	if (isQhlyBigAvatar(this) && qhlyNativePlay && qhlyNativeStop) {
+		// 全屏大图由千幻自己的 400%×223% 画布布局、配额及休眠逻辑管理。
+		if (lib.config.qhly_fullscreenDynamic) {
+			if (this.dynamic?._decadeSharedDynamic) playerStopDynamic.call(this);
+			return qhlyNativePlay.apply(this, args);
+		}
+		if (this.dynamic && !this.dynamic._decadeSharedDynamic) qhlyNativeStop.call(this);
+	}
+	return playerPlayDynamic.apply(this, args);
+}
+function qhlyStopEntry(...args) {
+	// 即使全屏设置已关闭，也必须交还仍存活的千幻实例给它原来的销毁入口。
+	if (isQhlyBigAvatar(this) && this.dynamic && !this.dynamic._decadeSharedDynamic && qhlyNativeStop) {
+		return qhlyNativeStop.apply(this, args);
+	}
+	return playerStopDynamic.apply(this, args);
+}
+function installQhlyDynamicEntries() {
+	const play = lib.qhly_playdynamic, stop = lib.qhly_stopdynamic;
+	if (typeof play === "function" && play !== playerPlayDynamic && play !== qhlyPlayEntry) qhlyNativePlay = play;
+	if (typeof stop === "function" && stop !== playerStopDynamic && stop !== qhlyStopEntry) qhlyNativeStop = stop;
+	lib.qhly_playdynamic = qhlyNativePlay && qhlyNativeStop ? qhlyPlayEntry : playerPlayDynamic;
+	lib.qhly_stopdynamic = qhlyNativePlay && qhlyNativeStop ? qhlyStopEntry : playerStopDynamic;
+}
 function defineSharedEntries(target) {
 	if (!target) return;
-	for (const [key, value] of [["playDynamic", playerPlayDynamic], ["stopDynamic", playerStopDynamic]]) {
+	const ownPreview = isQhlyBigAvatar(target) && qhlyNativePlay && qhlyNativeStop;
+	for (const [key, value] of [["playDynamic", ownPreview ? qhlyPlayEntry : playerPlayDynamic], ["stopDynamic", ownPreview ? qhlyStopEntry : playerStopDynamic]]) {
 		const descriptor = Object.getOwnPropertyDescriptor(target, key);
 		if (target[key] === value || descriptor?.configurable === false) continue;
 		Object.defineProperty(target, key, {
@@ -210,6 +239,7 @@ function reconcileDynamicCount() {
 }
 function ensureQhlyChangeSkinGuard() {
 	const changeSkin = game.qhly_changeDynamicSkin;
+	if (typeof changeSkin === "function") installQhlyDynamicEntries();
 	if (typeof changeSkin === "function" && !changeSkin._decadeGuarded) {
 		const guarded = function (target, ...args) {
 			if (!isDynamicSkinEnabled() && (typeof target === "string" || !canPlayDynamic(target))) return;
@@ -259,11 +289,9 @@ function setupDynamicSkinOutHook() {
 	// 执行完后恢复统一入口：千幻仍可选择皮肤、整理配置，但最终播放状态、
 	// renderer 消息和 Canvas 必须由十周年UI共享播放器持有。
 	const restoreSharedDynamicEntry = () => {
-		// 千幻的换肤预览和大头像不一定是 game.player，而是直接调用这两个
-		// 公开函数；它们也必须进入同一共享播放入口，否则仍会实例化旧
-		// DynamicPlayer/AnimationPlayer 并用固定 runtime 解析新版 atlas。
-		lib.qhly_playdynamic = playerPlayDynamic;
-		lib.qhly_stopdynamic = playerStopDynamic;
+		// 千幻普通预览进入共享入口；明确开启全屏的大头像保留千幻原播放器，
+		// 避免接管其画布布局、Worker 配额和完整销毁协议。
+		installQhlyDynamicEntries();
 		// 千幻 5.2.1T 在调用 playDynamic 后会直接操作 dynamic 和 $dynamicWrap。
 		// 关闭时在它开始换肤前返回，避免对未创建的槽位继续写入背景。
 		ensureQhlyChangeSkinGuard();
