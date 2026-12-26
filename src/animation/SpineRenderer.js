@@ -1332,7 +1332,7 @@ class SpineRenderer {
   }
 
   _initWebGL() {
-    const opts = { alpha: true, premultipliedAlpha: false, stencil: true };
+    const opts = { alpha: true, premultipliedAlpha: this.options?.premultipliedAlpha === true, stencil: true };
     const gl2 = this.canvas.getContext('webgl2', opts);
     this.gl = gl2 || this.canvas.getContext('webgl', opts) || this.canvas.getContext('experimental-webgl', opts);
     if (!this.gl) {

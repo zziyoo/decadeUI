@@ -111,7 +111,9 @@ class SharedAnimationPlayer {
 			document.body.appendChild(canvas);
 		}
 		applyFullscreenCanvasStyle(canvas, layer.cssZIndex);
-		this.renderer = new SpineRenderer(canvas, { dprAdaptive: true, measureRect: getVisualRect });
+		// 普通特效沿用旧 AnimationPlayer 的画布预乘透明合成，避免加色光效叠到武将牌时变暗。
+		// 仅影响画布与页面的合成，不改变骨骼纹理和各个 slot 的混合模式。
+		this.renderer = new SpineRenderer(canvas, { dprAdaptive: true, measureRect: getVisualRect, premultipliedAlpha: true });
 		applyFullscreenCanvasStyle(this.renderer.canvas, layer.cssZIndex);
 		this.canvas = this.renderer.canvas;
 		this.gl = this.renderer.gl;

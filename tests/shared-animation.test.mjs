@@ -34,7 +34,10 @@ class HTMLCanvasElement extends HTMLElement {
 	classList = { add() {} };
 	clientWidth = 1280;
 	clientHeight = 720;
-	getContext() { return new WebGL2RenderingContext(); }
+	getContext(type, options) {
+		(this.contextRequests ??= []).push({ type, options: { ...options } });
+		return new WebGL2RenderingContext();
+	}
 }
 class Image {
 	width = 400;
@@ -431,4 +434,27 @@ test("实际手杀开战骨骼首播按视觉容器等比缩放，保持原版�
 	assert.equal(node._scaleWithDocumentZoom, false);
 	assert.equal(node.scale, Math.min(node._containerRect.width / node.bounds.size.x, node._containerRect.height / node.bounds.size.y) * 1.5);
 	assert.equal(node.skeleton.slots.filter(slot => slot.data.blendMode === 1).length, 8);
+});
+
+test("普通 Spine 特效沿用旧透明合成，动态皮肤与独立画布默认值不变", async () => {
+	const { SharedAnimationPlayer } = await import("../src/animation/SharedAnimationPlayer.js");
+	const { SpineRenderer } = await import("../src/animation/SpineRenderer.js");
+	const { dynamicCanvasLayers } = await import("../src/animation/containerConfig.js");
+	const normal = ap.canvas.contextRequests[0].options;
+	assert.equal(normal.alpha, true);
+	assert.equal(normal.premultipliedAlpha, true);
+	const dom = new SharedAnimationPlayer("", dynamicCanvasLayers.domEffect.canvasId);
+	assert.equal(dom.canvas.contextRequests[0].options.premultipliedAlpha, true);
+	const dynamicCanvas = new HTMLCanvasElement();
+	new SpineRenderer(dynamicCanvas);
+	assert.equal(dynamicCanvas.contextRequests[0].options.premultipliedAlpha, false);
+	// WebGL2 不可用时，WebGL1 也必须沿用同一透明合成约定。
+	const fallback = new HTMLCanvasElement();
+	const fake = fallback.getContext.bind(fallback);
+	fallback.getContext = (type, options) => {
+		const context = fake(type, options);
+		return type === "webgl2" ? null : context;
+	};
+	new SpineRenderer(fallback, { premultipliedAlpha: true });
+	assert.deepEqual(fallback.contextRequests.map(({ type, options }) => [type, options.premultipliedAlpha]), [["webgl2", true], ["webgl", true]]);
 });
