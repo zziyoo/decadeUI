@@ -102,6 +102,32 @@ function applyDoubleAvatarOffset(sprite, isDeputy) {
 	return result;
 }
 
+// 出框 Worker 临时接管人物动作；对局里的独立背景仍属于原武将牌。
+function isDynamicLayerVisible(state, record, background) {
+	return !record.hidden && (!record.legacyHidden || (background && !state.ownsRenderer));
+}
+
+// 共用手杀实际圆弧边界，不能用整个武将牌宽度定位帽框。
+// DOM 的 CSS 像素与共享画布的视觉像素不同（文档缩放/布局变换）。
+function syncMobileCap(state, rect) {
+	const player = state.player, cap = player.node?.cap;
+	if (!cap?.style?.setProperty || state.ownsRenderer || !getDynamicOutcropConfig(state.outcropMask) || getCurrentUiStyle() !== "off") return;
+	const bounds = getVisualRect(player);
+	const width = player.offsetWidth || player.clientWidth, height = player.offsetHeight || player.clientHeight;
+	if (!width || !height || !bounds.width || !bounds.height) return;
+	const sx = bounds.width / width, sy = bounds.height / height;
+	// 1 CSS px 的外缘留在圆弧外；主体与背景覆盖它的内缘，姓名和身份等 UI 不再被帽框盖住。
+	const x = (rect.left - bounds.left) / sx - (player.clientLeft || 0) - 1;
+	const y = (rect.top - bounds.top) / sy - (player.clientTop || 0) - 1;
+	const w = rect.width / sx + 2;
+	const key = `${x.toFixed(3)}|${y.toFixed(3)}|${w.toFixed(3)}`;
+	if (cap._decadeCapGeometryKey === key) return;
+	cap._decadeCapGeometryKey = key;
+	cap.style.setProperty("--decade-cap-x", `${x.toFixed(3)}px`);
+	cap.style.setProperty("--decade-cap-y", `${y.toFixed(3)}px`);
+	cap.style.setProperty("--decade-cap-width", `${w.toFixed(3)}px`);
+}
+
 function getDynamicOutcropConfig(style) {
 	if (!style || style === "off") return null;
 	return getCurrentUiStyle() === "off" ? outcropConfigs.shousha : outcropConfigs.shizhounian;
@@ -546,7 +572,7 @@ class SharedDynamicRenderer {
 				node.flipX = !!meta.flipX || !!meta.mirror;
 				node.flipY = !!meta.flipY;
 				node.opacity = meta.opacity;
-				node.visible = !record.hidden && !record.legacyHidden;
+				node.visible = isDynamicLayerVisible(state, record, background);
 				node._containerRect = background ? { width: state.visibleRect.width, height: state.visibleRect.height } : { ...state.rect };
 				if (background) node._decadeDynamicLayer = "background";
 				this.syncDynamicNodeScale(node, state.dynamicZoomScale);
@@ -721,7 +747,7 @@ class SharedDynamicRenderer {
 		const setVisible = (visible, target = record) => {
 			if (!target) return;
 			target.legacyHidden = !visible;
-			for (const node of target.nodes) node.visible = visible && !target.hidden;
+			for (const node of target.nodes) node.visible = isDynamicLayerVisible(state, target, node._decadeDynamicLayer === "background");
 			state.renderer.start();
 		};
 		switch (message.message) {
@@ -848,6 +874,7 @@ class SharedDynamicRenderer {
 		if (visible && !root.visible) state.renderer.start();
 		if (root.visible !== visible) root.setVisible(visible);
 		if (!visible) return;
+		syncMobileCap(state, rect);
 		const dynamicZoomScale = this.getDynamicZoomScale();
 		const outcrop = getDynamicOutcropConfig(state.outcropMask);
 		// 对局取旧版独立 canvas 的逻辑高度，再映射到实际视觉缩放。
@@ -983,7 +1010,7 @@ class SharedDynamicRenderer {
 			const hidden = slot === "deputy" ? deputyHidden : primaryHidden;
 			if (record.hidden === hidden) continue;
 			record.hidden = hidden;
-			for (const node of record.nodes) node.visible = !hidden && !record.legacyHidden;
+			for (const node of record.nodes) node.visible = isDynamicLayerVisible(state, record, node._decadeDynamicLayer === "background");
 			state.renderer.start();
 		}
 	}

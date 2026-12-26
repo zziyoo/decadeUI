@@ -478,3 +478,26 @@ test('千幻子琪版旧式 RESIZE dybg:true 只调整背景，不改变待机',
   assert.equal(shared.handleLegacyRendererMessage({...data,scale:1.21,dybg:undefined}),true);
   assert.equal(fg.scale,1.21);assert.equal(bg.scale,0.71);
 });
+
+
+test('手杀圆顶框跟随实际动皮槽宽与顶边，在不同缩放下换算为玩家本地坐标',async t=>{
+  const p=createPlayer();p.offsetParent=document.body;p.doubleAvatar=false;
+  const cap=new Element();cap.style.setProperty=(key,v)=>cap.style[key]=v;p.node={cap};
+  const oldStyle=decadeUI.config.newDecadeStyle,oldOutcrop=decadeUI.config.dynamicSkinOutcrop;
+  t.after(()=>{decadeUI.config.newDecadeStyle=oldStyle;decadeUI.config.dynamicSkinOutcrop=oldOutcrop;});
+  decadeUI.config.newDecadeStyle='off';decadeUI.config.dynamicSkinOutcrop=true;
+  p.clientWidth=128;p.clientHeight=172;p.rect={left:150,top:200,width:128,height:172};
+  p.playDynamic({name:'hero',beijing:{name:'bg'}});
+  await flush();
+  const s=shared.playerStates.get(p);
+  for(const zoom of [1,.9,1.25]){
+    p.rect={left:150,top:200,width:128*zoom,height:172*zoom};
+    p.$dynamicWrap.clientHeight=186;
+    p.$dynamicWrap.rect={left:150+21.4*zoom,top:200-14.5*zoom,width:105*zoom,height:186*zoom};
+    shared.updatePlayerLayout(s,true);
+    for(const [k,expected] of [['x',20.4],['y',-15.5],['width',107]]){
+      const val=Number.parseFloat(cap.style['--decade-cap-'+k]);
+      assert.ok(Math.abs(val-expected)<.001,k+': '+val);
+    }
+  }
+});

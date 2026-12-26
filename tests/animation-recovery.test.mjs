@@ -99,7 +99,7 @@ function makePlayer(load=async()=>true) {
   p.classList.add('player');
   return p;
 }
-test('出框隐藏应持续到恢复消息，延迟到达的背景也应隐藏',async()=>{
+test('出框隐藏只隐藏待机主体，延迟到达的背景保持可见',async()=>{
   const wait=Promise.withResolvers();
   const p=makePlayer(async name=>name.endsWith('/bg')?wait.promise:true);
   p.playDynamic({name:'body',opacity:.5,beijing:{name:'bg',opacity:.7}});
@@ -111,7 +111,31 @@ test('出框隐藏应持续到恢复消息，延迟到达的背景也应隐藏',
   await flush();
   const bg=s.records.primary.nodes.find(n=>n._decadeDynamicLayer==='background');
   assert.ok(bg);
-  assert.equal(s.background1.visible && bg.visible && bg.opacity>0,false);
+  assert.equal(s.background1.visible && bg.visible && bg.opacity>0,true);
+  const body=s.records.primary.nodes.find(n=>n!==bg);
+  assert.equal(body.visible,false);
+  shared.handleLegacyRendererMessage({id:s.legacyId,message:'recoverDaiJi'});
+  assert.equal(body.visible,true);
+});
+test('出框双槽、暗将和普通恢复分别保持背景与主体可见性',async()=>{
+  const p=makePlayer();p.doubleAvatar=true;
+  p.playDynamic({name:'body',opacity:.5,beijing:{name:'bg',opacity:.7}});
+  p.playDynamic({name:'vice',beijing:{name:'vicebg'}},true);
+  await flush();
+  const s=shared.playerStates.get(p),a=s.records.primary,b=s.records.deputy;
+  const fg=r=>r.nodes.find(n=>n._decadeDynamicLayer!=='background');
+  const bg=r=>r.nodes.find(n=>n._decadeDynamicLayer==='background');
+  const send=(message,record)=>shared.handleLegacyRendererMessage({id:s.legacyId,message,skinID:record.handle.id});
+  assert.equal(send('HIDE',a),true);
+  assert.deepEqual([fg(a).visible,bg(a).visible,fg(b).visible,bg(b).visible],[false,true,true,true]);
+  p.classList.add('unseen');step();
+  assert.equal(bg(a).visible,false);assert.equal(fg(a).visible,false);
+  p.classList.remove('unseen');step();
+  assert.deepEqual([fg(a).visible,bg(a).visible],[false,true]);
+  assert.equal(send('SHOW',a),true);
+  assert.deepEqual([fg(a).visible,bg(a).visible,fg(a).opacity,bg(a).opacity],[true,true,.5,.7]);
+  assert.equal(send('HIDE2',b),true);
+  assert.deepEqual([fg(a).visible,bg(a).visible,fg(b).visible,bg(b).visible],[true,true,false,true]);
 });
 test('隐藏再恢复应保留主体透明度',async()=>{
   const p=makePlayer();
