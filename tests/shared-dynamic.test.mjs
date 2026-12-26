@@ -495,7 +495,7 @@ test('手杀圆顶框跟随实际动皮槽宽与顶边，在不同缩放下换�
     p.$dynamicWrap.clientHeight=186;
     p.$dynamicWrap.rect={left:150+21.4*zoom,top:200-14.5*zoom,width:105*zoom,height:186*zoom};
     shared.updatePlayerLayout(s,true);
-    for(const [k,expected] of [['x',20.4],['y',-15.5],['width',107]]){
+    for(const [k,expected] of [['x',20.4],['y',-15.5-107*6/172],['width',107],['height',107*50/172]]){
       const val=Number.parseFloat(cap.style['--decade-cap-'+k]);
       assert.ok(Math.abs(val-expected)<.001,k+': '+val);
     }

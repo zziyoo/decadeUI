@@ -116,16 +116,19 @@ function syncMobileCap(state, rect) {
 	const width = player.offsetWidth || player.clientWidth, height = player.offsetHeight || player.clientHeight;
 	if (!width || !height || !bounds.width || !bounds.height) return;
 	const sx = bounds.width / width, sy = bounds.height / height;
-	// 1 CSS px 的外缘留在圆弧外；主体与背景覆盖它的内缘，姓名和身份等 UI 不再被帽框盖住。
+	// cap_*.png 的原图为 172×50，圆弧内缘顶点约在第 6 行。
+	// 不能让贴图顶边直接贴遮罩顶边，否则中段/左半边会被人物盖住。
 	const x = (rect.left - bounds.left) / sx - (player.clientLeft || 0) - 1;
-	const y = (rect.top - bounds.top) / sy - (player.clientTop || 0) - 1;
 	const w = rect.width / sx + 2;
-	const key = `${x.toFixed(3)}|${y.toFixed(3)}|${w.toFixed(3)}`;
+	const h = w * 50 / 172;
+	const y = (rect.top - bounds.top) / sy - (player.clientTop || 0) - 1 - w * 6 / 172;
+	const key = `${x.toFixed(3)}|${y.toFixed(3)}|${w.toFixed(3)}|${h.toFixed(3)}`;
 	if (cap._decadeCapGeometryKey === key) return;
 	cap._decadeCapGeometryKey = key;
 	cap.style.setProperty("--decade-cap-x", `${x.toFixed(3)}px`);
 	cap.style.setProperty("--decade-cap-y", `${y.toFixed(3)}px`);
 	cap.style.setProperty("--decade-cap-width", `${w.toFixed(3)}px`);
+	cap.style.setProperty("--decade-cap-height", `${h.toFixed(3)}px`);
 }
 
 function getDynamicOutcropConfig(style) {

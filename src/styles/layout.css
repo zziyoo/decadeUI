@@ -937,17 +937,19 @@ body > .mvpBg {
    透明外缘仍可见，内缘不再覆盖露头人物或身份/技能标记。
    兼容仍使用旧独立动皮样式包的 Stars；不修改旧模块文件。 */
 body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin > .cap,
-body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap {
+body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap,
+#arena[data-new-decade-style="off"][data-dynamic-skin-outcrop="on"] > .player.d-skin > .cap,
+#arena[data-new-decade-style="off"][data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap {
 	position: absolute;
 	left: var(--decade-cap-x, 20.4px);
-	top: var(--decade-cap-y, calc(-8% - 1.5px));
+	top: var(--decade-cap-y, calc(-8% - 5px));
 	bottom: auto;
 	right: auto;
 	width: var(--decade-cap-width, calc(82% + 2px));
-	height: auto;
-	aspect-ratio: 172 / 50;
+	height: var(--decade-cap-height, 20%);
 	background-repeat: no-repeat;
 	background-size: 100% 100%;
 	pointer-events: none;
-	z-index: 4 !important;
+	/* 势力名称、身份和人物层都在帽框之上。 */
+	z-index: 3 !important;
 }
