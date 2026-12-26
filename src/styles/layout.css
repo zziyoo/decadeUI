@@ -924,3 +924,10 @@ body[data-style="babysha"] #arena[data-long-level="five"] > .player > .wei {
 body:has(> .dz-bigBg:not(.hidden):not([style*="display: none"]) .dz_sel_identity_tip) #arena.choose-character > #dui-controls {
 	z-index: 7;
 }
+
+
+/* 点绛唇的 MVP/战绩页直接挂在 body，默认 z-index:8。
+   保持真实模态页在新版对局按钮、处理区与共享动画上方，不降低正常对局层级。 */
+body > .mvpBg {
+	z-index: 26;
+}

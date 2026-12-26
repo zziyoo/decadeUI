@@ -368,3 +368,42 @@ test('普通共享特效恢复旧版配置比例，设备缩放不再重复缩�
   }
  } finally{for(const h of handles)ap.stopSpine(h);}
 });
+
+test("击杀冷缓存实际载入随包提供的 3.6 骨骼，按视觉画布宽度而非像素 backing 缩放", async t => {
+	const { playKillEffect } = await import("../src/effects/kill.js");
+	const { CONFIG } = await import("../src/effects/config.js");
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const oldWindow = ui.window, oldDialog = decadeUI.dialog, oldAudio = game.playAudio, oldRefresh = ui.refresh;
+	ui.window = new HTMLElement("window");
+	ui.refresh = () => {};
+	game.playAudio = () => {};
+	decadeUI.dialog = {
+		create(name, parent) {
+			const el = new HTMLElement(name);
+			el.close = () => {};
+			parent?.appendChild(el);
+			return el;
+		},
+	};
+	t.after(() => {
+		ap.stopSpineAll();
+		ui.window = oldWindow;
+		decadeUI.dialog = oldDialog;
+		game.playAudio = oldAudio;
+		ui.refresh = oldRefresh;
+	});
+	const key = "effect_jisha1";
+	assert.equal(ap.getSpineBounds(key), null);
+	const player = () => ({ isUnseen: () => false, node: { avatar: { style: { backgroundImage: "url(test)" } } } });
+	playKillEffect(player(), player());
+	await flush();
+	const [record] = ap.records.values();
+	const node = record?.nodes[0];
+	assert.ok(node?.skeleton);
+	assert.equal(node._scaleWithDocumentZoom, false);
+	assert.equal(node.scale, node._containerRect.width / node.bounds.size.x * CONFIG.KILL_SCALE);
+	assert.equal(ap.canvas.style.zIndex, "12");
+	assert.equal(ui.window.children[0].children.some(el => el.className === "li-big"), false);
+	t.mock.timers.tick(CONFIG.KILL_CLOSE);
+	assert.ok(record.handle.completed);
+});

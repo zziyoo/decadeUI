@@ -28,7 +28,8 @@ export function playKillEffect(source, target) {
 	const effect = create("effect-window", null, {
 		backgroundColor: "rgba(0,0,0,0.7)",
 		transition: "all 4s",
-		zIndex: 7,
+		// 处理区卡牌为 10，共享全屏 Spine 画布为 12。
+		zIndex: 11,
 	});
 
 	// 击杀者
@@ -48,23 +49,40 @@ export function playKillEffect(source, target) {
 	// 播放音效
 	game.playAudio("../extension", decadeUI.extensionName, "audio/kill_effect_sound.mp3");
 
-	// 播放Spine动画或降级效果
+	// 共享动画支持懒加载。首播时 bounds 尚未缓存并不代表资源缺失。
+	// 以实际视觉容器宽度缩放，由渲染器只补一次 DPR；不使用 backing pixels，
+	// 也不用临时改共享画布层级（每帧同步样式会覆盖，连续击杀还会互相干扰）。
+	ui.window.appendChild(effect);
+	ui.refresh(effect);
 	const anim = decadeUI.animation;
-	const bounds = anim.getSpineBounds("effect_jisha1");
-
-	if (bounds) {
-		const scale = (anim.canvas.width / bounds.size.x) * CONFIG.KILL_SCALE;
-		const canvas = anim.canvas;
-		const originalZIndex = canvas.style.zIndex;
-		canvas.style.zIndex = 10;
-		anim.playSpine("effect_jisha1", { scale });
-		ui.window.appendChild(effect);
-		ui.refresh(effect);
-		setTimeout(() => {
-			canvas.style.zIndex = originalZIndex;
-		}, CONFIG.KILL_CLOSE);
-	} else {
+	let fallbackStarted = false;
+	const fallback = () => {
+		if (fallbackStarted || !effect.isConnected) return;
+		fallbackStarted = true;
 		fallbackKillEffect(effect, victim);
+	};
+	let handle;
+	if (anim?.gl && anim.renderer && anim.playSpine) {
+		try {
+			handle = anim.playSpine({
+				name: "effect_jisha1",
+				onready(node) {
+					const scale = (node._containerRect?.width / node.bounds?.size?.x) * CONFIG.KILL_SCALE;
+					if (!Number.isFinite(scale) || scale <= 0) throw new Error("击杀特效尺寸无效");
+					node._scaleWithDocumentZoom = false;
+					node.scale = node.scaleX = node.scaleY = scale;
+				},
+				onerror: fallback,
+			});
+		} catch (error) {
+			console.warn("[effect_jisha1] 播放失败", error);
+		}
+	}
+	if (handle) {
+		// 关闭特效时取消可能仍在加载的节点；不影响其他共享画布动画。
+		setTimeout(() => anim.stopSpine?.(handle), CONFIG.KILL_CLOSE);
+	} else {
+		fallback();
 	}
 
 	decadeUI.delay(CONFIG.KILL_DELAY);
@@ -86,8 +104,6 @@ function fallbackKillEffect(effect, victim) {
 	victim.rout.innerHTML = "破敌";
 	victim.rout2.innerHTML = "破敌";
 	victim.rout2.classList.add("shadow");
-
-	ui.window.appendChild(effect);
 
 	// 随机光效
 	const height = ui.window.offsetHeight;
