@@ -424,7 +424,7 @@ export const WELCOME_HISTORY = [
 		era: "子右时期",
 		title: "静候",
 		date: "2026-12-04",
-		isCurrent: true,
+		isCurrent: false,
 		dialogs: [
 			{
 				color: "#ffd700",
@@ -457,6 +457,43 @@ export const WELCOME_HISTORY = [
 			{
 				color: "#ffd700",
 				text: "也希望，你看着我。",
+			},
+		],
+	},
+	{
+		key: "mao133",
+		era: "子右时期",
+		title: "纪念毛主席诞辰133周年",
+		date: "2026-12-26",
+		isCurrent: true,
+		dialogs: [
+			{
+				color: "#ffd700",
+				text: "世界是你们的，也是我们的",
+			},
+			{
+				color: "#ffd700",
+				text: "但是归根结底是你们的",
+			},
+			{
+				color: "#ffd700",
+				text: "你们青年人朝气蓬勃，正在兴旺时期",
+			},
+			{
+				color: "#ffd700",
+				text: "好像早晨八、九点钟的太阳",
+			},
+			{
+				color: "#ffd700",
+				text: "希望寄托在你们身上，世界是你们的",
+			},
+			{
+				color: "#ffd700",
+				text: "中国的前途是属于你们的",
+			},
+			{
+				color: "#ffd700",
+				text: "《纪念毛主席诞辰133周年》",
 			},
 		],
 	},
