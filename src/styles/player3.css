@@ -93,7 +93,7 @@
 	opacity: 0;
 	transition: opacity 0.3s ease-in-out;
 	pointer-events: none;
-	z-index: 8;
+	z-index: 6;
 }
 
 .player.un-selectable:not(.selectable) > .mask {
@@ -158,7 +158,7 @@
 	width: 37px;
 	height: 128px;
 	transition: none;
-	z-index: 6;
+	z-index: 7;
 }
 
 .player.connect > div:not(.avatar):not(.name):not(.nameol):not(.hp):not(.room):not(.gaming):not(.identity).camp-wrap,

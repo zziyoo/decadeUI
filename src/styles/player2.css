@@ -173,7 +173,7 @@
 	opacity: 0;
 	transition: opacity 0.3s ease-in-out;
 	pointer-events: none;
-	z-index: 8;
+	z-index: 6;
 }
 
 .player.un-selectable:not(.selectable) > .mask {
@@ -508,7 +508,7 @@
 	font-family: "shousha" !important;
 	text-shadow: none;
 	background: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.4) 20%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0.4) 80%, transparent 100%);
-	z-index: 6;
+	z-index: 7;
 }
 
 .player > .name.name2:empty,
@@ -1590,4 +1590,11 @@
 body:has(> .qh-skinchange-background:not(.hidden):not([style*="display: none"])) #arena > .player > .cap,
 body:has(> .qhly-chgskin-background:not(.hidden):not([style*="display: none"])) #arena > .player > .cap {
 	visibility: hidden !important;
+}
+
+/* 千幻的 skinYh 圆顶需位于共享动皮画布(z=5)下方，并贴合 108% 容器顶部。 */
+#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin > .skinYh,
+#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .skinYh {
+	z-index: 4 !important;
+	top: calc(-8% - 0.5px) !important;
 }

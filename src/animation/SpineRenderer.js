@@ -1126,15 +1126,26 @@ class SpineRenderer {
       '3.7': `${basePath}src/libs/spine_3_7.js`,
     };
 
-    const url = scriptUrls[version];
-    if (!url) {
+    // Spine 4.2 is supplied by the installed skin-switch provider, not vendored here.
+    // Also support 千幻聆音 installations using its built-in skin switch.
+    const urls = version === '4.2' ? [
+      `${basePath}../皮肤切换/spine-lib/spine_4_2.js`,
+      `${basePath}../千幻聆音/skinSwitch/spine-lib/spine_4_2.js`,
+    ] : [scriptUrls[version]].filter(Boolean);
+    if (!urls.length) {
       console.error(`[SpineRenderer] 版本 ${version} 无可用加载地址`);
       return Promise.resolve(false);
     }
     // 单飞：多个渲染器同时请求同一版本时只注入一次脚本；失败后移除缓存以便重试
     const pending = spineRuntimeLoads.get(version);
     if (pending) return pending;
-    const loading = this._injectSpineRuntime(version, url).then((ok) => {
+    const loading = (async () => {
+      for (const url of urls) {
+        if (await this._injectSpineRuntime(version, url)) return true;
+      }
+      if (version === '4.2') console.error('[SpineRenderer] 未找到可用的 Spine 4.2 运行时，请安装或更新皮肤切换/千幻聆音');
+      return false;
+    })().then((ok) => {
       if (!ok) spineRuntimeLoads.delete(version);
       return ok;
     });
@@ -1180,7 +1191,8 @@ class SpineRenderer {
           }
         };
         script.onerror = () => {
-          console.error(`[SpineRenderer] 版本 ${version} 加载失败: ${url}`);
+          if (version === '4.2') console.warn(`[SpineRenderer] 4.2 候选运行时不可用: ${url}`);
+          else console.error(`[SpineRenderer] 版本 ${version} 加载失败: ${url}`);
           script.remove();
           resolve(false);
         };

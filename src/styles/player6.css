@@ -127,7 +127,7 @@
 	opacity: 0;
 	transition: opacity 0.3s ease-in-out;
 	pointer-events: none;
-	z-index: 8;
+	z-index: 6;
 }
 
 .player.un-selectable:not(.selectable) > .mask {
@@ -181,7 +181,7 @@
 	width: 37px;
 	height: 128px;
 	transition: none;
-	z-index: 6;
+	z-index: 7;
 }
 
 .player.connect > div:not(.avatar):not(.name):not(.nameol):not(.hp):not(.room):not(.gaming):not(.identity).camp-wrap,
@@ -463,7 +463,7 @@
 		1px -1px 0px #000,
 		-1px 1px 0px #000;
 	background: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.4) 20%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0.4) 80%, transparent 100%);
-	z-index: 6;
+	z-index: 7;
 }
 
 .player > .name.name2:empty,
