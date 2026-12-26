@@ -54,7 +54,7 @@
 	box-shadow:
 		0px -1px 3px black,
 		0px 3px 8px black;
-	background-image: linear-gradient(rgb(53, 38, 32), rgb(53, 38, 32));
+	background-color: rgb(53, 38, 32);
 	transition-property: transform, opacity, left, top, right, bottom;
 }
 
@@ -1263,14 +1263,13 @@
 	font-size: 24px;
 	font-family: "HYZLSJ";
 	font-weight: 500;
-	color: transparent;
+	color: #f0d775;
 	text-align: center;
 	text-shadow: none;
 	white-space: nowrap;
 	-webkit-text-stroke: 0.7px rgba(38, 37, 34, 0.5);
-	background: linear-gradient(180deg, #f5df88 16%, #ab8d35 60%);
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	background: none;
+	-webkit-text-fill-color: currentColor;
 	z-index: 15;
 	opacity: 0;
 	transform: scale(0.7);
@@ -1278,12 +1277,15 @@
 }
 
 #arena > .damage.skill-popup {
+	margin-top: -9px;
+	margin-left: 3px;
+	font-size: 25px;
+	font-family: "HYZLSJ";
 	color: #f0d775;
 	background: none;
-	-webkit-background-clip: unset;
-	-webkit-text-fill-color: unset;
-	-webkit-text-stroke: 1px #000;
-	text-shadow: 0 0 4px #000;
+	-webkit-text-fill-color: currentColor;
+	-webkit-text-stroke: 1px #ab8d35;
+	text-shadow: 0 0 2px #000, 0 0 2px #000;
 	opacity: 1;
 	transform: none;
 	transition: none;
@@ -1292,10 +1294,9 @@
 #arena > .player > .damage.skill-popup {
 	color: #f0d775;
 	background: none;
-	-webkit-background-clip: unset;
-	-webkit-text-fill-color: unset;
-	-webkit-text-stroke: 1px #000;
-	text-shadow: 0 0 4px #000;
+	-webkit-text-fill-color: currentColor;
+	-webkit-text-stroke: 1px #ab8d35;
+	text-shadow: 0 0 2px #000, 0 0 2px #000;
 	opacity: 1;
 	transform: none;
 	transition: none;
@@ -1315,14 +1316,14 @@
 }
 
 #arena > .player > .damage > .damage-child {
-	-webkit-text-stroke: 4.5px #102030;
+	-webkit-text-stroke: 1px #102030;
 	opacity: 0.5;
 }
 
 #arena > .player > .damage > .damage-child2 {
-	background-image: -webkit-linear-gradient(bottom, #c7a746 58%, #f0d775 22%);
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	background: none;
+	color: #f0d775;
+	-webkit-text-fill-color: currentColor;
 	z-index: 1;
 }
 

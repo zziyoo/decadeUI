@@ -82,11 +82,10 @@
 	font-family: "HYZLSJ";
 	text-align: center;
 	-webkit-text-stroke: 0px rgba(38, 37, 34, 0.5);
-	text-shadow: none;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	text-shadow: 0 1px 2px #3e362a;
+	color: #f0d775;
 	font-weight: lighter;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	-webkit-text-fill-color: currentColor;
 	white-space: nowrap;
 	font-size: 22px;
 	width: auto;
@@ -94,11 +93,10 @@
 
 .skill-control > .enable > * {
 	background-size: 100% 100%;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	color: #f0d775;
 	-webkit-text-stroke: 0.1px #3e362a;
-	text-shadow: none;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	text-shadow: 0 1px 2px #3e362a;
+	-webkit-text-fill-color: currentColor;
 	position: relative;
 	font-size: 22px;
 	white-space: nowrap;
@@ -549,11 +547,10 @@
 	font-family: "HYZLSJ";
 	text-align: center;
 	-webkit-text-stroke: 0px rgba(38, 37, 34, 0.5);
-	text-shadow: none;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	text-shadow: 0 1px 2px #3e362a;
+	color: #f0d775;
 	font-weight: bold;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	-webkit-text-fill-color: currentColor;
 	white-space: nowrap;
 	position: absolute;
 }
@@ -565,11 +562,10 @@
 	font-family: "HYZLSJ";
 	text-align: center;
 	-webkit-text-stroke: 0px rgba(38, 37, 34, 0.5);
-	text-shadow: none;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	text-shadow: 0 1px 2px #3e362a;
+	color: #f0d775;
 	font-weight: bold;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	-webkit-text-fill-color: currentColor;
 	white-space: nowrap;
 	position: absolute;
 }
@@ -582,11 +578,10 @@
 	font-family: "HYZLSJ";
 	text-align: center;
 	-webkit-text-stroke: 0px rgba(38, 37, 34, 0.5);
-	text-shadow: none;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	text-shadow: 0 1px 2px #3e362a;
+	color: #f0d775;
 	font-weight: bold;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	-webkit-text-fill-color: currentColor;
 	white-space: nowrap;
 	position: absolute;
 }
@@ -601,20 +596,7 @@
 .skill-control > .trigger > .skillitem > .numText-child,
 .skill-control > .enable > .skillitemxianding > .numText-child,
 .skill-control > .trigger > .skillitemxianding > .numText-child {
-	font-size: 16px;
-	right: 3px;
-	top: 5px;
-	font-family: "HYZLSJ";
-	text-align: center;
-	-webkit-text-stroke: 2.7px #102030;
-	opacity: 0.5;
-	z-index: -1;
-	text-shadow: none;
-	font-weight: bold;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
-	white-space: nowrap;
-	position: absolute;
+	display: none;
 }
 
 /* 左手布局 */
@@ -697,11 +679,10 @@
 	font-family: "HYZLSJ";
 	text-align: center;
 	-webkit-text-stroke: 0px rgba(38, 37, 34, 0.5);
-	text-shadow: none;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	text-shadow: 0 1px 2px #3e362a;
+	color: #f0d775;
 	font-weight: lighter;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	-webkit-text-fill-color: currentColor;
 	white-space: nowrap;
 	font-size: 22px;
 	width: auto;
@@ -709,11 +690,10 @@
 
 .skill-controlzuoshou > .enable > * {
 	background-size: 100% 100%;
-	background-image: linear-gradient(180deg, #f0d775 30%, #ab8c31 57%, #b0a04d 67%);
+	color: #f0d775;
 	-webkit-text-stroke: 0.5px #3e362a;
-	text-shadow: none;
-	-webkit-background-clip: text;
-	-webkit-text-fill-color: transparent;
+	text-shadow: 0 1px 2px #3e362a;
+	-webkit-text-fill-color: currentColor;
 	position: relative;
 	font-size: 22px;
 	white-space: nowrap;

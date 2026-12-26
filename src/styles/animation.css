@@ -382,6 +382,7 @@
 	font-size: 30px;
 	font-weight: bold;
 	color: #ffffff;
+	-webkit-text-fill-color: currentColor;
 	text-shadow: 0 0 4px #000;
 	opacity: 1;
 	z-index: 9999;
@@ -399,13 +400,19 @@
 	font-weight: bold;
 	top: 80px;
 	color: #ffffff;
+	-webkit-text-fill-color: currentColor;
 	text-shadow: 0 0 4px #000;
 	opacity: 1;
 	z-index: 91;
 	pointer-events: none;
 }
 
-/* 字符样式 - 通用 */
+/* 字符样式 - 通用；填色跟随实际文字颜色（包括富文本的属性色）。 */
+.damage.skill-popup > span,
+.damage.skill-popup > div,
+.damage.skill-popup > div span {
+	-webkit-text-fill-color: currentColor;
+}
 .damage.skill-popup > span {
 	display: inline-block;
 	opacity: 0;

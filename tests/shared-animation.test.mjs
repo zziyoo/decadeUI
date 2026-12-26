@@ -407,3 +407,28 @@ test("击杀冷缓存实际载入随包提供的 3.6 骨骼，按视觉画布宽
 	t.mock.timers.tick(CONFIG.KILL_CLOSE);
 	assert.ok(record.handle.completed);
 });
+
+test("实际手杀开战骨骼首播按视觉容器等比缩放，保持原版倍率和加法光效素材", async t => {
+	const { animateSkill } = await import("../src/skills/animate.js");
+	const oldStyle = lib.config.extension_十周年UI_newDecadeStyle;
+	const oldAudio = game.playAudio, oldRemove = game.removeGlobalSkill;
+	lib.config.extension_十周年UI_newDecadeStyle = "off";
+	game.playAudio = () => {};
+	game.removeGlobalSkill = () => {};
+	t.after(() => {
+		ap.stopSpineAll();
+		lib.config.extension_十周年UI_newDecadeStyle = oldStyle;
+		game.playAudio = oldAudio;
+		game.removeGlobalSkill = oldRemove;
+	});
+	const key = "effect_youxikaishi_shousha";
+	assert.equal(ap.getSpineBounds(key), null);
+	await animateSkill.mx_start.content();
+	await flush();
+	const [record] = ap.records.values();
+	const node = record?.nodes[0];
+	assert.ok(node?.skeleton);
+	assert.equal(node._scaleWithDocumentZoom, false);
+	assert.equal(node.scale, Math.min(node._containerRect.width / node.bounds.size.x, node._containerRect.height / node.bounds.size.y) * 1.5);
+	assert.equal(node.skeleton.slots.filter(slot => slot.data.blendMode === 1).length, 8);
+});

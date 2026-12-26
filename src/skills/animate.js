@@ -32,20 +32,20 @@ export const animateSkill = {
 			game.playAudio("../extension", decadeUI.extensionName, audio);
 
 			const animation = decadeUI.animation;
-			const bounds = animation.getSpineBounds(effectName);
-			if (!bounds) return;
+			if (!animation?.gl || !animation.renderer || !animation.playSpine) return;
 
-			const { size } = bounds;
-			// scale 基准必须与 SharedAnimationPlayer 的 _containerRect 一致。
-			// _containerRect 用 canvas.getBoundingClientRect().width：
-			// - 原生：视觉像素（含 body zoom）
-			// - 被劫持：布局像素（已除 documentZoom）
-			// SpineRenderer 的 renderScale = scale × effectiveDpr，
-			// canvas 物理宽度 = _containerRect.width × canvasScaleX = _containerRect.width × dpr，
-			// 所以 scale = rectWidth / size × factor 时，spine 视觉大小 = factor（正确）。
-			const rect = animation.canvas.getBoundingClientRect();
-			const scale = Math.min((rect.width || animation.canvas.clientWidth) / size.x, (rect.height || animation.canvas.clientHeight) / size.y) * scaleFactor;
-			animation.playSpine({ name: effectName, scale });
+			// 首播也可懒加载，按实际视觉容器算比例，不再次乘 documentZoom / DPR。
+			animation.playSpine({
+				name: effectName,
+				onready(node) {
+					const size = node.bounds?.size;
+					const rect = node._containerRect;
+					const scale = Math.min(rect?.width / size?.x, rect?.height / size?.y) * scaleFactor;
+					if (!Number.isFinite(scale) || scale <= 0) throw new Error("开场特效尺寸无效");
+					node._scaleWithDocumentZoom = false;
+					node.scale = node.scaleX = node.scaleY = scale;
+				},
+			});
 		},
 	},
 
