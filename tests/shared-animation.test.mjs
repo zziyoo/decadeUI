@@ -470,3 +470,22 @@ test("已有皮肤切换播放器和活跃 Worker 不能被十周年兼容对象
 	assert.equal(globalThis.newDuilib.DynamicWorkers[0], foreignWorker);
 	assert.equal(typeof globalThis.newDuilib.lerp, "function");
 });
+
+test("card canvas stays hidden until a transparent, drawn frame; zero size stays hidden", async()=>{
+ const { AnimationPlayer }=await import("../src/animation/AnimationPlayer.js");
+ const canvas={style:{visibility:"hidden"},isConnected:true,width:0,height:0,clientWidth:80,clientHeight:60};
+ const calls=[];
+ const gl=new Proxy({viewport(){},clearColor(...args){calls.push(["clearColor",...args]);},clear(){calls.push(["clear"]);},isContextLost(){return false;}},
+  {get(t,k){return k in t?t[k]:(()=>{});}});
+ const sprite={update(){},mvp:{values:[]},skeleton:{state:{update(){},apply(){}},updateWorldTransform(){}}};
+ const draw={draw(){assert.equal(canvas.style.visibility,"hidden");calls.push(["draw"]);}};
+ const shader={setUniform4x4f(){}};
+ const player=Object.assign(Object.create(AnimationPlayer.prototype),{canvas,gl,_cardElement:{},nodes:[sprite],bindShader:shader,spine:{shader,batcher:{begin(){},end(){}},skeletonRenderer:draw}});
+ player.render(1);
+ assert.deepEqual(calls,[["clearColor",0,0,0,0],["clear"],["draw"]]);
+ assert.equal(canvas.style.visibility,"visible");
+ canvas.clientWidth=0;canvas.width=0;canvas.style.visibility="hidden";calls.length=0;
+ player.render(2);
+ assert.equal(canvas.style.visibility,"hidden");
+ assert.equal(calls.some(c=>c[0]==="draw"),false);
+});

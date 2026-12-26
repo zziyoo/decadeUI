@@ -408,7 +408,7 @@ export class AnimationPlayer {
 
 		if (this.requestId === undefined) {
 			this.running = true;
-			if (!this.offscreen) this.canvas.style.visibility = "visible";
+			if (!this.offscreen && !this._cardElement) this.canvas.style.visibility = "visible";
 			this.requestId = requestAnimationFrame(this.render.bind(this));
 		}
 
@@ -533,6 +533,16 @@ export class AnimationPlayer {
 	render(timestamp) {
 		const canvas = this.canvas;
 		const offscreen = this.offscreen;
+		const cardSurface = !offscreen && !!this._cardElement;
+		if (cardSurface && this.gl.isContextLost?.()) {
+			canvas.style.visibility = "hidden";
+			this.stopSpineAll();
+			this.nodes.length = 0;
+			this.frameTime = this.requestId = undefined;
+			this.running = false;
+			this.onIdle?.(this);
+			return;
+		}
 		if (!offscreen && !canvas.isConnected) this.stopSpineAll();
 		const dpr = this.dprAdaptive ? (offscreen ? this.dpr || 1 : Math.max(window.devicePixelRatio * (window.documentZoom || 1), 1)) : 1;
 
@@ -558,6 +568,12 @@ export class AnimationPlayer {
 			}
 		}
 
+		if (cardSurface && (!canvas.width || !canvas.height) && canvas.isConnected && this.nodes.some(node => !node.completed)) {
+			canvas.style.visibility = "hidden";
+			this.requestId = requestAnimationFrame(this.render.bind(this));
+			return;
+		}
+
 		const eventArgs = { dpr, delta, canvas, frameTime: timestamp };
 
 		for (let i = this.nodes.length - 1; i >= 0; i--) {
@@ -571,7 +587,11 @@ export class AnimationPlayer {
 
 		const gl = this.gl;
 		gl.viewport(0, 0, canvas.width, canvas.height);
-		if (erase) {
+		if (erase || cardSurface) {
+			if (cardSurface) {
+				gl.disable(gl.SCISSOR_TEST);
+				gl.colorMask(true, true, true, true);
+			}
 			gl.clearColor(0, 0, 0, 0);
 			gl.clear(gl.COLOR_BUFFER_BIT);
 		}
@@ -637,6 +657,7 @@ export class AnimationPlayer {
 		}
 
 		gl.disable(gl.SCISSOR_TEST);
+		if (cardSurface) canvas.style.visibility = "visible";
 		this.requestId = requestAnimationFrame(this.render.bind(this));
 	}
 }

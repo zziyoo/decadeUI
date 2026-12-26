@@ -950,6 +950,6 @@ body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 
 	background-repeat: no-repeat;
 	background-size: 100% 100%;
 	pointer-events: none;
-	/* 势力名称、身份和人物层都在帽框之上。 */
-	z-index: 3 !important;
+	/* 圆顶仅作底层装饰，不与武将框、身份和技能层争抢。 */
+	z-index: 0 !important;
 }

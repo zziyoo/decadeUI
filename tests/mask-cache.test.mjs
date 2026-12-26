@@ -59,3 +59,25 @@ test('same shader location is resolved once instead of synchronously querying GP
   assert.equal(attr,2);assert.equal(uni,1);
  }finally{gl.getAttribLocation=a;gl.getUniformLocation=u;}
 });
+
+test('stencil raster is alpha-only and never replaces the normal sprite texture',()=>{
+ const r=renderer(),mask=r._renderMaskToCanvas({type:'roundRect',width:10,height:20},10,20);
+ assert.equal(ctx.fillStyle,'#000000');
+ const sprite={},bindings=new Map([[0,sprite]]);
+ let unit=0,flip=false,sampler;
+ const gpu=new Proxy({
+  TEXTURE0:0,TEXTURE1:1,activeTexture(n){unit=n;},
+  bindTexture(_,value){bindings.set(unit,value);},
+  pixelStorei(_,value){flip=value;},uniform1i(_,value){sampler=value;},
+  createTexture(){return {};},createBuffer(){return {};},getAttribLocation(){return 0;},getUniformLocation(){return {};},
+ },{get(t,k){return k in t?t[k]:(()=>{});}});
+ const node={renderClip:{x:0,y:0,width:10,height:20}};
+ for(let i=0;i<2;i++){
+  r._drawMaskTextureToStencil(gpu,mask,node);
+  assert.equal(bindings.get(0),sprite);assert.equal(bindings.get(1),null);
+  assert.equal(unit,0);assert.equal(flip,false);assert.equal(sampler,1);
+ }
+ gpu.texImage2D=()=>{throw Error('upload failed')};
+ assert.throws(()=>r._drawMaskTextureToStencil(gpu,{width:10,height:20},node),/upload failed/);
+ assert.equal(unit,0);assert.equal(flip,false);assert.equal(bindings.get(0),sprite);assert.equal(bindings.get(1),null);
+});

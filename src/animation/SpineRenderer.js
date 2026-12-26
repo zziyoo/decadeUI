@@ -2771,8 +2771,7 @@ class SpineRenderer {
       const useStencil = node.renderMaskType && node.renderMaskType !== 'rect';
       if (useStencil) {
         this._applyStencilMask(gl, node);
-        // _applyStencilMask 内部的 _drawMaskTextureToStencil 会把遮罩纹理绑定到 TEXTURE0
-        // 必须重新绑定图片纹理，否则 shader 采样到的是遮罩纹理（白色）而非背景图
+        // 显式重绑图片，遮罩纹理使用独立纹理单元。
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
       } else if (node.renderClip) {
@@ -3098,9 +3097,7 @@ class SpineRenderer {
 
     // 使用 Canvas2D 渲染遮罩路径，然后作为纹理绘制到 stencil
     const maskCanvas = this._renderMaskToCanvas(maskConfig, node.renderClip.width, node.renderClip.height);
-    if (maskCanvas) {
-      this._drawMaskTextureToStencil(gl, maskCanvas, node);
-    } else {
+    if (!maskCanvas || !this._drawMaskTextureToStencil(gl, maskCanvas, node)) {
       // 降级为纯 scissor（不使用 stencil）
       gl.disable(gl.STENCIL_TEST);
       gl.colorMask(true, true, true, true);
@@ -3177,7 +3174,8 @@ class SpineRenderer {
       return null;
     }
 
-    ctx.fillStyle = '#ffffff';
+    // Only alpha is meaningful to the stencil shader.
+    ctx.fillStyle = '#000000';
     ctx.fill(path);
     ctx.restore();
 
@@ -3244,76 +3242,86 @@ class SpineRenderer {
       return;
     }
 
+    if (!this._maskProgram) this._maskProgram = this._createMaskShaderProgram(gl);
+    if (!this._maskProgram) return false;
+
     // 遮罩画布生成后不再修改；仅首次上传纹理，后续绘制直接复用。
     const textures = this._maskTextures ||= new Map();
     let texture = textures.get(maskCanvas);
-    gl.activeTexture(gl.TEXTURE0);
-    if (texture) {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-    } else {
-      texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
-      textures.set(maskCanvas, texture);
+    // Do not replace the sprite texture on unit 0, even if upload or draw fails.
+    gl.activeTexture(gl.TEXTURE1);
+    try {
+      if (texture) {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+      } else {
+        texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        try {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
+        } catch (error) {
+          gl.deleteTexture(texture);
+          throw error;
+        }
+        textures.set(maskCanvas, texture);
+      }
+
+
+
+      // 将 scissor 区域映射为 NDC 坐标，只在这个区域绘制遮罩纹理
+      const cw = this.canvas.width;
+      const ch = this.canvas.height;
+      // clip 是物理像素坐标，Y 轴原点在左下角（WebGL 坐标系）
+      const ndcLeft = (clip.x / cw) * 2 - 1;
+      const ndcRight = ((clip.x + clip.width) / cw) * 2 - 1;
+      const ndcBottom = (clip.y / ch) * 2 - 1;
+      const ndcTop = ((clip.y + clip.height) / ch) * 2 - 1;
+
+      // 创建覆盖 scissor 区域的四边形，UV 映射 0-1
+      const vertices = new Float32Array([
+        ndcLeft, ndcBottom, 0, 0,
+        ndcRight, ndcBottom, 1, 0,
+        ndcLeft, ndcTop, 0, 1,
+        ndcRight, ndcTop, 1, 1,
+      ]);
+
+      if (!this._maskQuadBuffer) {
+        this._maskQuadBuffer = gl.createBuffer();
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this._maskQuadBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
+
+      const program = this._maskProgram;
+      gl.useProgram(program);
+
+      // 设置纹理
+      const loc = this._maskLocations ||= {
+        program, tex: gl.getUniformLocation(program, 'u_texture'),
+        pos: gl.getAttribLocation(program, 'a_position'), uv: gl.getAttribLocation(program, 'a_texCoord'),
+      };
+      gl.uniform1i(loc.tex, 1);
+
+      // 绘制四边形
+      const posLoc = loc.pos;
+      const uvLoc = loc.uv;
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(uvLoc);
+      gl.vertexAttribPointer(uvLoc, 2, gl.FLOAT, false, 16, 8);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      gl.disableVertexAttribArray(posLoc);
+      gl.disableVertexAttribArray(uvLoc);
+      return true;
+    } finally {
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.activeTexture(gl.TEXTURE0);
     }
-
-    // 初始化遮罩专用的 shader
-    if (!this._maskProgram) {
-      this._maskProgram = this._createMaskShaderProgram(gl);
-    }
-
-    // 将 scissor 区域映射为 NDC 坐标，只在这个区域绘制遮罩纹理
-    const cw = this.canvas.width;
-    const ch = this.canvas.height;
-    // clip 是物理像素坐标，Y 轴原点在左下角（WebGL 坐标系）
-    const ndcLeft = (clip.x / cw) * 2 - 1;
-    const ndcRight = ((clip.x + clip.width) / cw) * 2 - 1;
-    const ndcBottom = (clip.y / ch) * 2 - 1;
-    const ndcTop = ((clip.y + clip.height) / ch) * 2 - 1;
-
-    // 创建覆盖 scissor 区域的四边形，UV 映射 0-1
-    const vertices = new Float32Array([
-      ndcLeft, ndcBottom, 0, 0,
-      ndcRight, ndcBottom, 1, 0,
-      ndcLeft, ndcTop, 0, 1,
-      ndcRight, ndcTop, 1, 1,
-    ]);
-
-    if (!this._maskQuadBuffer) {
-      this._maskQuadBuffer = gl.createBuffer();
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER, this._maskQuadBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
-
-    const program = this._maskProgram;
-    gl.useProgram(program);
-
-    // 设置纹理
-    const loc = this._maskLocations ||= {
-      program, tex: gl.getUniformLocation(program, 'u_texture'),
-      pos: gl.getAttribLocation(program, 'a_position'), uv: gl.getAttribLocation(program, 'a_texCoord'),
-    };
-    gl.uniform1i(loc.tex, 0);
-
-    // 绘制四边形
-    const posLoc = loc.pos;
-    const uvLoc = loc.uv;
-    gl.enableVertexAttribArray(posLoc);
-    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 16, 0);
-    gl.enableVertexAttribArray(uvLoc);
-    gl.vertexAttribPointer(uvLoc, 2, gl.FLOAT, false, 16, 8);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-    gl.disableVertexAttribArray(posLoc);
-    gl.disableVertexAttribArray(uvLoc);
-
-    // 恢复 UNPACK_FLIP_Y，避免影响后续纹理上传
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   }
 
   // 创建遮罩用的 shader program
@@ -3334,7 +3342,7 @@ class SpineRenderer {
       void main() {
         vec4 color = texture2D(u_texture, v_texCoord);
         if (color.a < 0.5) discard;
-        gl_FragColor = vec4(1.0);
+        gl_FragColor = vec4(0.0);
       }
     `;
 

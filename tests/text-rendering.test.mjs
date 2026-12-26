@@ -9,16 +9,16 @@ const strip=s=>s.replace(/\/\*[\s\S]*?\*\//g,"");
 function block(css,selector){
 	return strip(css).split("}").map(rule=>rule.split("{")).find(([head,body])=>body&&head.trim().split(",").some(s=>s.trim()===selector))?.[1]??"";
 }
-test("手杀回合文字遵循参考字号、字体和金色描边，填色不依赖背景裁剪",()=>{
+test("手杀技能弹字使用原白色与黑描边，填色不依赖背景裁剪",()=>{
 	const css=read("src/styles/player2.css");
 	const popup=block(css,"#arena > .damage.skill-popup");
 	assert.match(popup,/margin-top:\s*-9px/);
 	assert.match(popup,/margin-left:\s*3px/);
 	assert.match(popup,/font-size:\s*25px/);
 	assert.match(popup,/font-family:\s*"HYZLSJ"/);
-	assert.match(popup,/-webkit-text-stroke:\s*1px #ab8d35/);
+	assert.match(popup,/-webkit-text-stroke:\s*1px #000/);
 	assert.match(popup,/-webkit-text-fill-color:\s*currentColor/);
-	assert.doesNotMatch(popup,/-webkit-text-stroke:[^;]*#000/);
+	assert.match(popup,/color:\s*#ffffff/);
 });
 test("所有实际文字颜色避免 background-clip:text，不修改图像按钮的隐藏占位文字",()=>{
 	for(const dir of ["src/styles","ui/styles"]){
@@ -56,4 +56,9 @@ test("开战冷缓存仍播放，视觉尺寸不叠加文档缩放，手杀和�
 			assert.equal(node._scaleWithDocumentZoom,false);
 		}
 	}
+});
+
+test("mobile outcrop cap is below foreground layers",()=>{
+ const layout=readFileSync(new URL("../src/styles/layout.css",import.meta.url),"utf8");
+ assert.match(layout,/data-dynamic-skin-outcrop="on"[^{}]*> \.cap\s*\{[^}]*z-index:\s*0\s*!important/);
 });

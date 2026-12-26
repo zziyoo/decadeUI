@@ -67,6 +67,8 @@ export class AnimationPlayerPool {
 		const ap = new AnimationPlayer(this.pathPrefix);
 		if (!ap.gl) return null;
 		ap._cardElement = element;
+		ap.canvas.style.visibility = "hidden";
+		ap.canvas.style.backgroundColor = "transparent";
 		ap._pendingCardLoads = new Map();
 		ap.onIdle = () => {
 			if (!ap._pendingCardLoads.size) this.releasePlayer(ap);

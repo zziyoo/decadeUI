@@ -1281,10 +1281,10 @@
 	margin-left: 3px;
 	font-size: 25px;
 	font-family: "HYZLSJ";
-	color: #f0d775;
+	color: #ffffff;
 	background: none;
 	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 1px #ab8d35;
+	-webkit-text-stroke: 1px #000;
 	text-shadow: 0 0 2px #000, 0 0 2px #000;
 	opacity: 1;
 	transform: none;
@@ -1292,10 +1292,10 @@
 }
 
 #arena > .player > .damage.skill-popup {
-	color: #f0d775;
+	color: #ffffff;
 	background: none;
 	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 1px #ab8d35;
+	-webkit-text-stroke: 1px #000;
 	text-shadow: 0 0 2px #000, 0 0 2px #000;
 	opacity: 1;
 	transform: none;
