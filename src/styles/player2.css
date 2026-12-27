@@ -1587,8 +1587,7 @@
 }
 
 /* 千幻换肤小窗覆盖对局，露头装饰不得穿透小窗。 */
-body:has(> .qh-skinchange-background:not(.hidden):not([style*="display: none"])) #arena > .player > .cap,
-body:has(> .qhly-chgskin-background:not(.hidden):not([style*="display: none"])) #arena > .player > .cap {
+body.dui-qhly-skin-window-open #arena > .player > .cap {
 	visibility: hidden !important;
 }
 

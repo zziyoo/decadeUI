@@ -921,7 +921,7 @@ body[data-style="babysha"] #arena[data-long-level="five"] > .player > .wei {
 
 /* 斗转星移 v3.7 自己接管选将，背景 z-index:8。
    仅在其选将界面存在时把本体控制放回背景之下。 */
-body:has(> .dz-bigBg:not(.hidden):not([style*="display: none"]) .dz_sel_identity_tip) #arena.choose-character > #dui-controls {
+body.dui-dz-identity-tip-open #arena.choose-character > #dui-controls {
 	z-index: 7;
 }
 

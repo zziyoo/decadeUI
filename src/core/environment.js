@@ -3,6 +3,7 @@
  */
 import { lib, game, ui, get, ai, _status } from "noname";
 import { SVG_NS, CLIP_PATHS } from "./constants.js";
+import { setupOverlayLayers } from "./overlay-layers.js";
 
 /**
  * 初始化SVG裁剪路径
@@ -75,6 +76,7 @@ export const initializeDecadeUIEnvironment = ctx => {
 	const bodySensor = new ctx.ResizeSensor(sensorNode);
 
 	initSvgClipPaths();
+	setupOverlayLayers(document.body);
 	document.addEventListener("click", e => decadeUI.set.activeElement(e.target), true);
 
 	const handTipHeight = lib.config["extension_十周年UI_handTipHeight"] || "20";

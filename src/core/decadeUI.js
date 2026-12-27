@@ -168,7 +168,7 @@ export const createDecadeUIObject = () => ({
 						useCardAnimateBefore: playerUseCardAnimateBefore,
 						respondAnimateBefore: playerRespondAnimateBefore,
 						$changeZhuanhuanji: playerChangeZhuanhuanji,
-						setModeState: playerSetModeState,
+						...(typeof base.lib.element.player.setModeState === "function" ? { setModeState: playerSetModeState } : {}),
 						$handleEquipChange: playerHandleEquipChange,
 						mark: playerMark,
 						markCharacter: playerMarkCharacter,
