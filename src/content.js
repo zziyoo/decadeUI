@@ -22,7 +22,6 @@ import { setupCardDragSort } from "./features/cardDragSort.js";
 import { setupEquipHand } from "./features/equipHand.js";
 import { setupLuckyCard } from "./features/luckyCard.js";
 import { setupExtensionToggle } from "./features/extensionToggle.js";
-import { setupSpinePreviewMenu } from "./features/spinePreviewMenu.js";
 import { setupStyleHotkeys } from "./features/styleHotkeys.js";
 import { setupDisableBrowserShortcuts } from "./features/disableBrowserShortcuts.js";
 import { setupWelcomeDialog } from "./features/welcomeDialog.js";
@@ -33,7 +32,6 @@ import { setupSkillDieAudio, setupAudioHooks, setupEnhancedAudio, setupCharacter
 
 // 皮肤模块
 import { setupDynamicSkin } from "./skins/dynamicSkin.js";
-import { setupDecadeAnimationTools } from "./skins/decadeAnimationTools.js";
 
 // UI模块
 import { registerLegacyModules } from "./ui/progress-bar.js";
@@ -100,8 +98,8 @@ export const finalizeDecadeUICore = (decadeUI, config) => {
 	setupAudioHooks();
 	setupCharacterAudio();
 	setupDynamicSkin();
-	setupDecadeAnimationTools();
-	setupSpinePreviewMenu();
+
+
 	setupWelcomeDialog(lib.extensionPack.十周年UI);
 
 	console.timeEnd(decadeUIName);

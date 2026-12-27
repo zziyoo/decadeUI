@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 十周年UI - 布局样式
  */
 
@@ -7,7 +7,6 @@
 @import "card.css";
 @import "icon.css";
 @import "effect.css";
-@import "decadeAnimationTools.css";
 
 /** 基础样式 */
 
@@ -53,7 +52,7 @@ body > .background {
 	left: 0;
 	top: 0;
 	pointer-events: none;
-	z-index: 24;
+	z-index: 4;
 }
 
 .linexy {
@@ -758,7 +757,7 @@ body[data-style="babysha"] .player > .long {
 	height: var(--h);
 	right: -18px;
 	top: -25px;
-	z-index: 6;
+	z-index: 63;
 }
 
 body[data-style="babysha"] .player > .wei {
@@ -821,104 +820,6 @@ body[data-style="babysha"] #arena[data-long-level="five"] > .player > .wei {
 	z-index: 120 !important;
 }
 
-/** 动态皮肤层级 */
-
-#arena > .player.d-skin,
-#arena > .player.d-skin2 {
-	z-index: auto !important;
-}
-
-.player > .dynamic-wrap > .primary-bg,
-.player > .dynamic-wrap > .deputy-bg {
-	position: absolute;
-	pointer-events: none;
-	z-index: 1;
-}
-
-.player > .dynamic-wrap > .primary-dynamic-mask,
-.player > .dynamic-wrap > .deputy-dynamic-mask {
-	position: absolute;
-	left: 0;
-	top: auto;
-	bottom: 0;
-	width: 50%;
-	height: 100%;
-	pointer-events: none;
-	opacity: 0;
-	z-index: 3;
-	background-image: url("../../../../image/character/hidden_image.jpg");
-	background-size: cover;
-	background-repeat: no-repeat;
-	background-position: top;
-	transition: opacity, transform;
-}
-
-.player > .dynamic-wrap > .primary-dynamic-mask {
-	border-radius: 8px 0 0 8px;
-}
-
-.player > .dynamic-wrap > .deputy-dynamic-mask {
-	left: 50%;
-	border-radius: 0 8px 8px 0;
-}
-
-.player.decade-dynamic-primary-hidden > .dynamic-wrap > .primary-bg,
-.player.decade-dynamic-deputy-hidden > .dynamic-wrap > .deputy-bg {
-	opacity: 0 !important;
-}
-
-.player.decade-dynamic-primary-hidden > .dynamic-wrap > .primary-dynamic-mask,
-.player.decade-dynamic-deputy-hidden > .dynamic-wrap > .deputy-dynamic-mask {
-	opacity: 1;
-}
-
-.player.d-skin:not(.fullskin2) > .dynamic-wrap > .primary-bg,
-.player.d-skin:not(.fullskin2) > .dynamic-wrap > .primary-dynamic-mask {
-	left: 0;
-	width: 100%;
-	border-radius: inherit;
-}
-
-#arena > .player.d-skin > .dynamic-wrap,
-#arena > .player.d-skin2 > .dynamic-wrap,
-#arena > .player.d-skin > .framebg,
-#arena > .player.d-skin2 > .framebg,
-#arena > .player.d-skin > .primary-avatar,
-#arena > .player.d-skin2 > .deputy-avatar,
-#arena > .player.d-skin > .dynamic-wrap > .primary-bg,
-#arena > .player.d-skin2 > .dynamic-wrap > .deputy-bg,
-#arena > .player.d-skin > .border,
-#arena > .player.d-skin2 > .border,
-#arena > .player.d-skin > .camp-wrap > .camp-border,
-#arena > .player.d-skin2 > .camp-wrap > .camp-border {
-	z-index: 3 !important;
-}
-
-#arena > .player.d-skin > .equips,
-#arena > .player.d-skin2 > .equips,
-#arena > .player.d-skin > .dui-marks,
-#arena > .player.d-skin2 > .dui-marks,
-#arena > .player.d-skin > .identity,
-#arena > .player.d-skin2 > .identity,
-#arena > .player.d-skin > .identity-mark-box,
-#arena > .player.d-skin2 > .identity-mark-box,
-#arena > .player.d-skin > .judges,
-#arena > .player.d-skin2 > .judges,
-#arena > .player.d-skin > .camp-wrap,
-#arena > .player.d-skin2 > .camp-wrap,
-#arena > .player.d-skin > .hp-wrap,
-#arena > .player.d-skin2 > .hp-wrap,
-#arena > .player.d-skin > .name,
-#arena > .player.d-skin2 > .name,
-#arena > .player.d-skin > .name2,
-#arena > .player.d-skin2 > .name2,
-#arena > .player.d-skin > .gain-skill,
-#arena > .player.d-skin2 > .gain-skill,
-#arena > .player.d-skin > .prefix-mark,
-#arena > .player.d-skin2 > .prefix-mark {
-	position: absolute;
-}
-
 /* 斗转星移 v3.7 自己接管选将，背景 z-index:8。
    仅在其选将界面存在时把本体控制放回背景之下。 */
 body.dui-dz-identity-tip-open #arena.choose-character > #dui-controls {
@@ -930,27 +831,4 @@ body.dui-dz-identity-tip-open #arena.choose-character > #dui-controls {
    保持真实模态页在新版对局按钮、处理区与共享动画上方，不降低正常对局层级。 */
 body > .mvpBg {
 	z-index: 26;
-}
-
-
-/* 手杀动皮圆顶框以实际动皮槽为基准，放在共享人物画布(z=5)之下。
-   透明外缘仍可见，内缘不再覆盖露头人物或身份/技能标记。
-   兼容仍使用旧独立动皮样式包的 Stars；不修改旧模块文件。 */
-body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin > .cap,
-body[data-style="off"] #arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap,
-#arena[data-new-decade-style="off"][data-dynamic-skin-outcrop="on"] > .player.d-skin > .cap,
-#arena[data-new-decade-style="off"][data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap {
-	position: absolute;
-	left: var(--decade-cap-x, 20.4px);
-	top: var(--decade-cap-y, calc(-8% - 5px));
-	bottom: auto;
-	right: auto;
-	width: var(--decade-cap-width, calc(82% + 2px));
-	height: var(--decade-cap-height, 20%);
-	background-repeat: no-repeat;
-	background-size: 100% 100%;
-	pointer-events: none;
-	/* 旧版手杀仅裁剪动皮，不叠加独立顶框。共享圆弧遮罩仍在，
-	   隐藏这一额外 DOM 贴图以免穿透独立层叠上下文。 */
-	display: none !important;
 }

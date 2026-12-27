@@ -89,7 +89,7 @@
 		0 0 1.5px #ffded4 !important;
 	background: url("../../image/styles/decade/shield.png") no-repeat;
 	background-size: 100% 100%;
-	z-index: 12;
+	z-index: 100;
 }
 
 /** 选中光效 */
@@ -130,7 +130,7 @@
 	animation-duration: 0.9s;
 	background-image: url("../../image/ui/effects/sprites_shadow_orange.png");
 	opacity: 1;
-	z-index: 2;
+	z-index: 79;
 }
 
 /* 绿色光效(回合中) */
@@ -138,7 +138,7 @@
 	animation-duration: 0.9s;
 	background-image: url("../../image/ui/effects/sprites_shadow_green1.png");
 	opacity: 1;
-	z-index: 2;
+	z-index: 75;
 }
 
 /* 绿色光效(可选中-主玩家) */
@@ -146,14 +146,14 @@
 	animation-duration: 0.9s;
 	background-image: url("../../image/ui/effects/sprites_shadow_lvse.png");
 	opacity: 1;
-	z-index: 2;
+	z-index: 79;
 	top: -38.4px;
 }
 
 /* 红色光效(可选中-其他玩家) */
 #arena > .player.selectable:not(.selected):not(.target):not([data-position="0"])::before {
 	background-image: url("../../image/ui/effects/sprites_shadow_red.png");
-	z-index: 2;
+	z-index: 89;
 	top: -38.4px;
 }
 
@@ -173,7 +173,7 @@
 	opacity: 0;
 	transition: opacity 0.3s ease-in-out;
 	pointer-events: none;
-	z-index: 6;
+	z-index: 66;
 }
 
 .player.un-selectable:not(.selectable) > .mask {
@@ -198,7 +198,7 @@
 	background-size: cover;
 	background-position-x: -120px;
 	transition-duration: 0.4s;
-	z-index: 8;
+	z-index: 86;
 }
 
 .player.linked2 > .chain {
@@ -241,7 +241,7 @@
 	height: 128px;
 	transition: none;
 	pointer-events: none;
-	z-index: 3;
+	z-index: 1;
 }
 
 .player.connect > div:not(.avatar):not(.name):not(.nameol):not(.hp):not(.room):not(.gaming):not(.identity).camp-wrap,
@@ -329,7 +329,7 @@
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
 	pointer-events: none;
-	z-index: 6;
+	z-index: 80;
 }
 
 /* 银龙框 */
@@ -376,7 +376,7 @@
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
 	pointer-events: none;
-	z-index: 6;
+	z-index: 87;
 }
 
 #arena[data-long-level="two"] > .player > .wei,
@@ -508,7 +508,7 @@
 	font-family: "shousha" !important;
 	text-shadow: none;
 	background: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.4) 20%, rgba(0, 0, 0, 0.5) 50%, rgba(0, 0, 0, 0.4) 80%, transparent 100%);
-	z-index: 7;
+	z-index: 89;
 }
 
 .player > .name.name2:empty,
@@ -527,7 +527,7 @@
 	font-family: "shousha";
 	text-shadow: 0 0 2px black;
 	background: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.4) 40%, rgba(0, 0, 0, 0.4) 60%, transparent 100%);
-	z-index: 7;
+	z-index: 89;
 	pointer-events: none;
 }
 
@@ -547,7 +547,7 @@
 		transform 0.1s linear,
 		opacity 0.1s linear,
 		height 0.1s linear;
-	z-index: 8;
+	z-index: 88;
 }
 
 .player[data-max-hp="hujia"] > .hp-wrap {
@@ -611,8 +611,7 @@
 	background-repeat: no-repeat;
 	background-position: top;
 	transition: opacity, transform;
-
-	z-index: 6;}
+}
 
 .player.fullskin2 > .primary-avatar {
 	width: 41%;
@@ -636,8 +635,7 @@
 	background-repeat: no-repeat;
 	background-position: top;
 	transition: opacity, transform;
-
-	z-index: 6;}
+}
 
 /* 暗将/动皮隐藏 */
 .player.unseen > .primary-avatar,
@@ -681,22 +679,6 @@
 	opacity: 1 !important;
 }
 
-/** 动皮帽子 */
-#arena > .player > .cap {
-	z-index: 6;
-	display: none;
-	pointer-events: none;
-	background-size: 100% 100%;
-}
-
-#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin > .cap,
-#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .cap {
-	width: 100%;
-	height: 20%;
-	top: -9%;
-	display: block;
-}
-
 /** 动态皮肤 */
 .player > .dynamic-wrap {
 	display: block;
@@ -709,15 +691,7 @@
 	background-size: cover;
 	background-repeat: no-repeat;
 	pointer-events: none;
-	z-index: 5;
-}
-
-/* 动皮露头开启 */
-#arena[data-dynamic-skin-outcrop="on"] .player > .dynamic-wrap {
-	border-top-left-radius: 100px 40px;
-	border-top-right-radius: 100px 40px;
-	border-bottom-right-radius: 8px;
-	border-bottom-left-radius: 8px;
+	z-index: 60;
 }
 
 .player > .dynamic-wrap > .animation-player {
@@ -764,11 +738,6 @@
 	opacity: 1;
 }
 
-#arena[data-dynamic-skin-outcrop="on"] > .player > .dynamic-wrap {
-	clip-path: url(#mobile-dskin-bg-clip);
-	-webkit-clip-path: url(#mobile-dskin-bg-clip);
-}
-
 #arena:not(.observe) > .player[data-position="0"].unseen.d-skin > .dynamic-wrap > .primary-bg,
 #arena:not(.observe) > .player[data-position="0"].unseen2.d-skin2 > .dynamic-wrap > .deputy-bg {
 	opacity: 0.3;
@@ -802,7 +771,7 @@
 	height: auto;
 	padding-bottom: 0;
 	transition: opacity, transform, background;
-	z-index: 7;
+	z-index: 90;
 }
 
 .player > .dui-marks > .mark {
@@ -916,7 +885,7 @@
 	box-shadow:
 		0 -1px 2px rgba(0, 0, 0, 0.5),
 		0 2px 4px rgba(0, 0, 0, 0.5);
-	z-index: 6 !important;
+	z-index: 63 !important;
 }
 
 #arena[data-player-mark-style="decade"] > .player.dead > .dui-marks {
@@ -1017,7 +986,7 @@
 	width: auto;
 	height: 0;
 	padding-bottom: 0;
-	z-index: 7;
+	z-index: 99;
 }
 
 .player[data-position="0"] > .judges,
@@ -1150,7 +1119,7 @@
 		0 0 1px white;
 	white-space: nowrap;
 	pointer-events: none;
-	z-index: 7;
+	z-index: 89;
 }
 
 .player[data-position="0"] > .seat {
@@ -1181,7 +1150,7 @@
 	background-size: 100% 100%;
 	background-position: 0 -1px;
 	transition: transform, opacity;
-	z-index: 9;
+	z-index: 89;
 }
 
 .player > .card-count::before {
@@ -1212,7 +1181,7 @@
 	background-position: center;
 	transform: none;
 	transition: none;
-	z-index: 9;
+	z-index: 99;
 }
 
 .player > .identity[data-color="rYe"] {
@@ -1256,84 +1225,36 @@
 }
 
 /** 伤害/文字弹出 */
-#arena > .player > .damage {
-	display: flex;
-	justify-content: center;
+.player > .damage {
 	width: 100%;
-	font-size: 24px;
-	font-family: "HYZLSJ";
-	font-weight: 500;
-	color: #f0d775;
-	text-align: center;
 	text-shadow: none;
-	white-space: nowrap;
-	-webkit-text-stroke: 0.7px rgba(38, 37, 34, 0.5);
-	background: none;
-	-webkit-text-fill-color: currentColor;
-	z-index: 15;
+	z-index: 91;
 	opacity: 0;
 	transform: scale(0.7);
 	transition: all 0.3s ease-out;
 }
 
-#arena > .damage.skill-popup {
-	margin-top: -9px;
-	margin-left: 3px;
-	font-size: 25px;
-	font-family: "HYZLSJ";
-	color: #ffffff;
-	background: none;
-	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 0 transparent;
-	text-shadow: 0 0 4px #000;
-	opacity: 1;
-	transform: none;
-	transition: none;
-}
-
-#arena > .player > .damage.skill-popup {
-	color: #ffffff;
-	background: none;
-	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 0 transparent;
-	text-shadow: 0 0 4px #000;
-	opacity: 1;
-	transform: none;
-	transition: none;
-}
-
-#arena > .player > .damage.damageadded {
+.player > .damage.damageadded {
 	opacity: 1;
 	transform: scale(1);
 }
 
-#arena > .player.linked > .damage {
+.player.linked > .damage {
 	transform: scale(0.7) rotate(90deg);
 }
 
-#arena > .player.linked > .damage.damageadded {
+.player.linked > .damage.damageadded {
 	transform: scale(1) rotate(90deg);
 }
 
-#arena > .player > .damage > .damage-child {
-	-webkit-text-stroke: 1px #102030;
-	opacity: 0.5;
-}
-
-#arena > .player > .damage > .damage-child2 {
-	background: none;
-	color: #f0d775;
-	-webkit-text-fill-color: currentColor;
-	z-index: 1;
-}
-
-#arena > .player > .damage::before {
+.player > .damage::before {
 	content: attr(data-text);
 	position: absolute;
 	left: 0;
 	top: 0;
 	width: 100%;
-	color: #ff1300;
+	color: transparent;
+	-webkit-text-stroke: 4px #803b02;
 	z-index: -1;
 }
 
@@ -1345,7 +1266,7 @@
 	top: auto;
 	bottom: -10px;
 	width: 100%;
-	z-index: 14;
+	z-index: 88;
 }
 
 .player[data-position="0"] > .timerbar {
@@ -1378,7 +1299,7 @@
 	font-size: 32px;
 	font-family: "xinwei";
 	text-align: center;
-	z-index: 14;
+	z-index: 89;
 }
 
 /** 死亡状态 */
@@ -1415,7 +1336,7 @@
 	transform: none;
 	opacity: 0;
 	pointer-events: none;
-	z-index: 7;
+	z-index: 64;
 }
 
 .player.opposite-camp > .died-identity {
@@ -1450,8 +1371,7 @@
 /** 获得技能显示 */
 .player > .gain-skill {
 	display: none;
-
-	z-index: 7;}
+}
 
 /** 翻面状态 */
 .player > .turned-over {
@@ -1464,7 +1384,7 @@
 	background: url("../../image/ui/mask/turn_over_mask_shousha.png");
 	background-size: cover;
 	pointer-events: none;
-	z-index: 6;
+	z-index: 62;
 }
 
 .player.turnedover > .turned-over {
@@ -1475,9 +1395,9 @@
 	opacity: initial;
 }
 
-/* 边框背景：保留 1.5.2 中边框低于体力、身份及手牌数的顺序（共享动皮画布为 5）。 */
+/* 边框背景 */
 .player > .framebg {
-	z-index: 6;
+	z-index: 63;
 }
 
 /** 身份标记框 */
@@ -1490,7 +1410,7 @@
 	left: 16%;
 	width: 68%;
 	height: auto;
-	z-index: 9;
+	z-index: 99;
 }
 
 .player > .identity-mark-box > .identity-mark-item {
@@ -1535,7 +1455,7 @@
 	border-image-source: url("../../image/ui/dialog/chat_bubble_ShouSha.png");
 	box-sizing: border-box;
 	word-break: break-all;
-	z-index: 9;
+	z-index: 110;
 }
 
 /** Tip提示 */
@@ -1544,7 +1464,7 @@
 	width: 82% !important;
 	right: 2px;
 	bottom: 100px;
-	z-index: 10 !important;
+	z-index: 110 !important;
 }
 
 .player .tipContainer > .tip {
@@ -1565,35 +1485,29 @@
 .player .playerjiu {
 	background: linear-gradient(to bottom, rgba(255, 0, 0, 0) 25%, rgba(255, 0, 0, 0.4) 50%, rgb(255, 0, 0.8) 150%);
 }
-#arena > .player.d-skin > .camp-wrap,
-#arena > .player.d-skin2 > .camp-wrap {
-	z-index: auto !important;
+
+#arena > .damage.skill-popup {
+	margin-top: -9px;
+	margin-left: 3px;
+	font-size: 25px;
+	font-family: "HYZLSJ";
+	color: #ffffff;
+	background: none;
+	-webkit-text-fill-color: currentColor;
+	-webkit-text-stroke: 0 transparent;
+	text-shadow: 0 0 4px #000;
+	opacity: 1;
+	transform: none;
+	transition: none;
 }
 
-#arena > .player.d-skin > .camp-wrap > .camp-back,
-#arena > .player.d-skin2 > .camp-wrap > .camp-back,
-#arena > .player.d-skin > .camp-wrap > .camp-border,
-#arena > .player.d-skin2 > .camp-wrap > .camp-border {
-	z-index: 3 !important;
-}
-
-#arena > .player.d-skin > .camp-wrap > .avatar-name,
-#arena > .player.d-skin2 > .camp-wrap > .avatar-name,
-#arena > .player.d-skin > .camp-wrap > .avatar-name-default,
-#arena > .player.d-skin2 > .camp-wrap > .avatar-name-default,
-#arena > .player.d-skin > .camp-wrap > .camp-name,
-#arena > .player.d-skin2 > .camp-wrap > .camp-name {
-	z-index: 3;
-}
-
-/* 千幻换肤小窗覆盖对局，露头装饰不得穿透小窗。 */
-body.dui-qhly-skin-window-open #arena > .player > .cap {
-	visibility: hidden !important;
-}
-
-/* 千幻的 skinYh 圆顶需位于共享动皮画布(z=5)下方，并贴合 108% 容器顶部。 */
-#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin > .skinYh,
-#arena[data-dynamic-skin-outcrop="on"] > .player.d-skin2 > .skinYh {
-	z-index: 4 !important;
-	top: calc(-8% - 0.5px) !important;
+#arena > .player > .damage.skill-popup {
+	color: #ffffff;
+	background: none;
+	-webkit-text-fill-color: currentColor;
+	-webkit-text-stroke: 0 transparent;
+	text-shadow: 0 0 4px #000;
+	opacity: 1;
+	transform: none;
+	transition: none;
 }

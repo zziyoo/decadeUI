@@ -17,7 +17,6 @@ export default defineConfig(({ mode }) => ({
 				{ src: "assets", dest: "" },
 				{ src: "audio", dest: "" },
 				{ src: "image", dest: "" },
-				{ src: "sk/.gitkeep", dest: "sk" },
 				{ src: "ui/assets", dest: "ui" },
 				{ src: "ui/styles", dest: "ui" },
 				{ src: "ui/character/skins/*.js", dest: "ui/character/skins" },

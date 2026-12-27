@@ -336,7 +336,7 @@ export function playerSkill(name, type, color, avatar) {
 			}
 
 			decadeUI.delay(2500);
-			if (name) decadeUI.effect.skill(player, name, avatar, color);
+			if (name) decadeUI.effect.skill(player, name, avatar);
 		},
 		this,
 		type,
