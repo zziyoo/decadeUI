@@ -527,7 +527,7 @@
 	transition-property: transform, opacity, height;
 	transition-duration: 0.1s;
 	transition-timing-function: linear;
-	z-index: 7;
+	z-index: 8;
 }
 
 /* 血量条高度 */
@@ -1261,7 +1261,7 @@
 	border-radius: 0;
 	box-shadow: none;
 	transition: transform, opacity;
-	z-index: 6;
+	z-index: 9;
 }
 
 .player > .card-count::before {
@@ -1294,7 +1294,7 @@
 	border-radius: 0;
 	transform: none;
 	transition: none;
-	z-index: 7;
+	z-index: 9;
 }
 
 /* 身份颜色-橙色 */
@@ -1509,9 +1509,9 @@
 	opacity: initial;
 }
 
-/* 边框背景 */
+/* 边框背景：保留 1.5.2 中边框低于体力、身份及手牌数的顺序（共享动皮画布为 5）。 */
 .player > .framebg {
-	z-index: 8;
+	z-index: 6;
 }
 
 /** 身份标记框 */

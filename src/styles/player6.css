@@ -504,7 +504,7 @@
 		transform 0.1s linear,
 		opacity 0.1s linear,
 		height 0.1s linear;
-	z-index: 7;
+	z-index: 8;
 }
 
 /* 血量高度 */
@@ -1230,7 +1230,7 @@
 	text-align: center;
 	text-shadow: none;
 	border-radius: 0px;
-	z-index: 6;
+	z-index: 9;
 	transition: transform, opacity;
 }
 
@@ -1262,7 +1262,7 @@
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
 	background-position: center;
-	z-index: 7;
+	z-index: 9;
 	transform: none;
 	transition: none;
 }
@@ -1484,7 +1484,7 @@
 
 /* 边框 */
 .player > .framebg {
-	z-index: 8;
+	z-index: 6;
 }
 
 /** 身份标记框 */

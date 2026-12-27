@@ -547,7 +547,7 @@
 		transform 0.1s linear,
 		opacity 0.1s linear,
 		height 0.1s linear;
-	z-index: 7;
+	z-index: 8;
 }
 
 .player[data-max-hp="hujia"] > .hp-wrap {
@@ -1181,7 +1181,7 @@
 	background-size: 100% 100%;
 	background-position: 0 -1px;
 	transition: transform, opacity;
-	z-index: 6;
+	z-index: 9;
 }
 
 .player > .card-count::before {
@@ -1212,7 +1212,7 @@
 	background-position: center;
 	transform: none;
 	transition: none;
-	z-index: 7;
+	z-index: 9;
 }
 
 .player > .identity[data-color="rYe"] {
@@ -1475,9 +1475,9 @@
 	opacity: initial;
 }
 
-/* 边框背景 */
+/* 边框背景：保留 1.5.2 中边框低于体力、身份及手牌数的顺序（共享动皮画布为 5）。 */
 .player > .framebg {
-	z-index: 8;
+	z-index: 6;
 }
 
 /** 身份标记框 */

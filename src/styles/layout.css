@@ -758,7 +758,7 @@ body[data-style="babysha"] .player > .long {
 	height: var(--h);
 	right: -18px;
 	top: -25px;
-	z-index: 8;
+	z-index: 6;
 }
 
 body[data-style="babysha"] .player > .wei {
