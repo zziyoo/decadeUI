@@ -199,7 +199,7 @@
 	text-shadow: none;
 	transition: opacity 0.1s linear;
 	pointer-events: none;
-	z-index: 4;
+	z-index: 6;
 }
 
 #arena.dui-mobile > .hand-tip {
@@ -254,7 +254,7 @@
 	background: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.2) 10%, rgba(0, 0, 0, 0.2) 90%, transparent 100%);
 	transition: opacity 0.1s linear;
 	pointer-events: none;
-	z-index: 4;
+	z-index: 6;
 }
 
 #arena.dui-mobile > .hand-tip-info {
@@ -276,9 +276,14 @@
 	transform: none;
 }
 
-/* 纯文字提示低于技能区（5–8），不改变可选按钮对话框的层级。 */
-#arena.decadeUI > .dialog.prompt:not(.addNewRow) {
-	z-index: 4;
+/* 恢复原对话框层级；仅纯标题提示的空白区域允许点击穿透。 */
+#arena.decadeUI > .dialog.prompt:not(.addNewRow):has(> .content-container > .content > .caption):not(:has(> .content-container > .content > :not(.caption))) {
+	pointer-events: none;
+}
+
+/* 标题中的显式交互元素仍可点击；普通选择对话框不受影响。 */
+#arena.decadeUI > .dialog.prompt:not(.addNewRow) > .content-container > .content > .caption :is(button, a[href], input, select, textarea, [role="button"], [onclick], [data-poptip], .poptip, .button, .tdnode, .selectable) {
+	pointer-events: auto;
 }
 
 #arena.decadeUI > .dialog.prompt > .content-container,

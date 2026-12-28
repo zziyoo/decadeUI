@@ -12,15 +12,19 @@ const dialog = css("src/styles/dialog.css");
 const layout = css("src/styles/layout.css");
 const hand = rules(layout).find(([selector]) => selector.includes("#arena > .hand-wrap"))?.[1];
 
-test("文本提示在手牌之上、技能按钮之下，普通选择弹窗保持原层级", () => {
-	const prompt = layer(dialog, "#arena.decadeUI > .dialog.prompt:not(.addNewRow)");
+test("提示恢复原有层级，纯文字可穿透，交互式对话框保持原样", () => {
 	assert.equal(layer(layout, "#arena > .dialog"), 7);
-	for (const value of [prompt, layer(dialog, "#arena > .hand-tip"), layer(dialog, "#arena > .hand-tip-info")]) {
-		assert.ok(value > hand && value < 5, `提示层级 ${value} 应在手牌和技能之间`);
-	}
+	assert.equal(layer(dialog, "#arena > .hand-tip"), 6);
+	assert.equal(layer(dialog, "#arena > .hand-tip-info"), 6);
+	assert.equal(layer(dialog, "#arena.decadeUI > .dialog.prompt:not(.addNewRow)"), undefined);
+	assert.ok(6 > hand);
+	const pureSelector = "#arena.decadeUI > .dialog.prompt:not(.addNewRow):has(> .content-container > .content > .caption):not(:has(> .content-container > .content > :not(.caption)))";
+	assert.ok(dialog.includes(pureSelector + " {\n\tpointer-events: none;"));
+	assert.match(dialog, /\.caption :is\(button, a\[href\].*\) \{\s*pointer-events: auto;/);
+	assert.equal(layer(css("src/styles/card.css"), "#arena > .card.thrown"), 5);
 });
 
-test("各触屏及桌面技能样式的主容器均高于文字提示，原高层技能不降低", () => {
+test("各触屏及桌面技能样式的原技能层级保持不变", () => {
 	const fallback = layer(css("ui/styles/base.css"), ":where(#arena.decadeUI) > :is(.skill-control, .skill-controlzuoshou, .gskill-control)");
 	assert.equal(fallback, 5);
 	for (const skin of ["shizhounian", "shousha", "xinsha", "online", "baby", "codename", "3dol"]) {
