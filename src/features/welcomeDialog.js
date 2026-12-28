@@ -123,32 +123,26 @@ export function createWelcomeDialog() {
 
 	const text = ui.create.div(".decade-welcome-text", dialog);
 	text.innerHTML = `
+		<p style="margin: 0 0 15px 0; color: #ffd700;">
+			世界是你们的，也是我们的
+		</p>
+		<p style="margin: 0 0 15px 0; color: #ffd700;">
+			但是归根结底是你们的
+		</p>
+		<p style="margin: 0 0 15px 0; color: #ffd700;">
+			你们青年人朝气蓬勃，正在兴旺时期
+		</p>
+		<p style="margin: 0 0 15px 0; color: #ffd700;">
+			好像早晨八、九点钟的太阳
+		</p>
+		<p style="margin: 0 0 15px 0; color: #ffd700;">
+			希望寄托在你们身上，世界是你们的
+		</p>
+		<p style="margin: 0 0 15px 0; color: #ffd700;">
+			中国的前途是属于你们的
+		</p>
 		<p style="margin: 0 0 15px 0; color: #ffd700; font-weight: bold;">
-			《静候》
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			人潮熙攘，你自人群中走来，我认出了你。自此，便有了故事。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			故事平淡，或许是我不善叙述。但有你在的每一天，我已然知足。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			一路或有风浪，或有阴晴，我想，能一路走来便难能可贵。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			谁曾嗤笑，谁又许诺，谁还挨了一巴掌。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			道路是曲折的，前途是光明的。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			也许我还未做好准备，但当你叩响门扉，我会亲手为你打开。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			我们终将重逢，到那时，坐下来，看着你。
-		</p>
-		<p style="margin: 0 0 15px 0; color: #ffd700;">
-			也希望，你看着我。
+			《纪念毛主席诞辰133周年》
 		</p>
 	`;
 
