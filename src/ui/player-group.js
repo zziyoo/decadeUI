@@ -101,11 +101,9 @@ export function definePlayerGroupProperty() {
 			set(group) {
 				if (!group) return;
 				this._group = group;
-				const camp = get.character(this.name)?.groupBorder || group;
-				this.node.campWrap.dataset.camp = camp;
+				this.node.campWrap.dataset.camp = get.character(this.name)?.groupBorder || group;
 
 				handleGroupStyleV2.call(this, group);
-
 			},
 		},
 	});

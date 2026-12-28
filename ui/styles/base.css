@@ -2,6 +2,11 @@
  * 基础样式 - 所有样式共用
  */
 
+/* 技能区默认高于文字提示；具体风格可使用更高的层级。 */
+:where(#arena.decadeUI) > :is(.skill-control, .skill-controlzuoshou, .gskill-control) {
+	z-index: 5;
+}
+
 /** 武将详情弹窗 */
 /* 注意：各样式有自己的character-dialog定位方式，这里只定义通用变量 */
 .character-dialog {

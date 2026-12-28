@@ -171,13 +171,6 @@ export function setupGameAnimation(lib, game, ui, get, ai, _status) {
 		return animation;
 	})();
 
-	// Preserve foreign SkinSwitch/千幻 players and their workers; only fill missing legacy entries.
-	const compat = window.newDuilib || window.duilib || {};
-	for (const key of ["APNode", "AnimationPlayer", "AnimationPlayerPool", "DynamicPlayer", "DynamicWorkers", "BUILT_ID", "TimeStep", "CubicBezierEase", "throttle", "observeSize", "lerp"]) {
-		if (!(key in compat)) compat[key] = decadeUI[key];
-	}
-	window.newDuilib ||= compat;
-	window.duilib ||= compat;
 	window.dcdAnim = decadeUI.animation;
 	window.dcdBackAnim = decadeUI.backgroundAnimation;
 	window.game = game;

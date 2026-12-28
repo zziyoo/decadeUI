@@ -14,7 +14,6 @@ const OUTCROP_SUBDIRS = {
 
 /** @type {Map<string, Promise<boolean>>} 图片存在性缓存 */
 const imageExistsCache = new Map();
-const outcropRequests = new WeakMap();
 
 /** 请求节流控制 */
 const requestQueue = {
@@ -204,9 +203,6 @@ function isPlayerUnseen(node, isVice) {
  */
 export async function applyOutcropAvatar(characterName, node, outcropStyle) {
 	if (!node || !characterName) return false;
-	const request = {};
-	outcropRequests.set(node, request);
-	const isCurrent = () => outcropRequests.get(node) === request;
 
 	outcropStyle = outcropStyle ?? getOutcropStyle();
 	if (outcropStyle === "off") {
@@ -225,7 +221,6 @@ export async function applyOutcropAvatar(characterName, node, outcropStyle) {
 	if (isPlayerUnseen(node, isVice)) {
 		const hiddenPath = `${lib.assetURL}extension/十周年UI/image/character/${subdir}/hidden_image.jpg`;
 		if (await checkImageExists(hiddenPath)) {
-			if (!isCurrent() || !isPlayerUnseen(node, isVice)) return false;
 			node.style.setProperty("background-image", `url("${hiddenPath}")`, "important");
 			node.classList.add("has-outcrop");
 			return true;
@@ -233,15 +228,6 @@ export async function applyOutcropAvatar(characterName, node, outcropStyle) {
 		node.classList.remove("has-outcrop");
 		return false;
 	}
-
-	// 千幻的非原画选肤已经由其自身写入 avatar；十周年的默认露头图不能覆盖它。
-	const hasSelectedSkin = () => {
-		if (!node.classList.contains("avatar") && !node.classList.contains("avatar2")) return false;
-		try { return !!game.qhly_getSkin?.(characterName); }
-		catch { return false; }
-	};
-	if (hasSelectedSkin()) return false;
-	const originalBackground = node.style.backgroundImage;
 
 	const actualName = getOutcropCharacterName(characterName);
 	const candidatePaths = [];
@@ -258,16 +244,13 @@ export async function applyOutcropAvatar(characterName, node, outcropStyle) {
 	// 依次检查路径
 	for (const path of candidatePaths) {
 		if (await checkImageExists(path)) {
-			// 图片查询异步完成时，可能已换肤、换将或切换露头开关。
-			if (!isCurrent() || isPlayerUnseen(node, isVice) || hasSelectedSkin() || node.style.backgroundImage !== originalBackground) return false;
 			node.style.backgroundImage = `url("${path}")`;
 			node.classList.add("has-outcrop");
 			return true;
 		}
 	}
 
-	// 没有露头图，只有当前请求才可移除样式。
-	if (!isCurrent() || hasSelectedSkin() || isPlayerUnseen(node, isVice) || node.style.backgroundImage !== originalBackground) return false;
+	// 没有露头图，移除露头样式class，交给本体处理
 	node.classList.remove("has-outcrop");
 	return false;
 }

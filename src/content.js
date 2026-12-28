@@ -3,8 +3,6 @@
  */
 import { lib, game, ui, get, ai, _status } from "noname";
 
-import { restoreDynamicSkinPreference } from "./config/dynamicSkinPreference.js";
-
 // 核心模块
 import { bootstrapExtension } from "./core/bootstrap.js";
 import { createDecadeUIObject } from "./core/decadeUI.js";
@@ -51,9 +49,6 @@ import { createLbtnPlugin } from "../ui/lbtn/plugin.js";
 import { createSkillPlugin } from "../ui/skill/plugin.js";
 import { createCharacterPlugin } from "../ui/character/plugin.js";
 
-// 千幻 5.2.1T 第一次执行 precontent 时会强制打开两个动皮开关。
-const initialDynamicSkin = lib.config?.extension_十周年UI_dynamicSkin;
-
 /**
  * 完成核心初始化
  * @param {Object} decadeUI - 核心对象
@@ -98,8 +93,6 @@ export const finalizeDecadeUICore = (decadeUI, config) => {
 	setupAudioHooks();
 	setupCharacterAudio();
 	setupDynamicSkin();
-
-
 	setupWelcomeDialog(lib.extensionPack.十周年UI);
 
 	console.timeEnd(decadeUIName);
@@ -154,8 +147,6 @@ export async function content(config) {
 
 	if (!bootstrapExtension()) return;
 
-	restoreDynamicSkinPreference(initialDynamicSkin);
-
 	const decadeUI = createDecadeUIObject();
 	window.decadeUI = decadeUI;
 
@@ -163,8 +154,7 @@ export async function content(config) {
 		...config,
 		dynamicSkin: lib.config.extension_十周年UI_dynamicSkin ?? false,
 		newDecadeStyle: lib.config.extension_十周年UI_newDecadeStyle ?? "on",
-		// 动皮圆弧与静皮露头样式独立。
-		dynamicSkinOutcrop: !!lib.config.extension_十周年UI_dynamicSkinOutcrop,
+		dynamicSkinOutcrop: lib.config.extension_十周年UI_dynamicSkinOutcrop ?? false,
 		rightLayout: lib.config.extension_十周年UI_rightLayout === "on",
 	};
 

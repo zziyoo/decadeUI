@@ -440,65 +440,106 @@ function calculateMarkCount(player, name, skillInfo) {
  * @returns {Object} 玩家对象（链式调用）
  * @this {Object} 玩家对象
  */
-export function playerMarkSkillCharacter(id, target, name, content, nobroadcast) {
-	if (target && typeof target === "object") target = target.name;
+export function playerMarkSkillCharacter(id, target, name, content) {
+	if (typeof target === "object") target = target.name;
 
-	// 本体会序列化广播函数；这里不能引用模块中的局部辅助函数。
-	const applyMark = (player, target, name, content, id) => {
-		let mark = player.marks[id];
-		const existing = !!mark;
-
-		// 混合客户端使用各自原生样式，而不是把十周年的结构强加给旁观者。
-		if (typeof window !== "undefined" && !window.decadeUI) {
-			if (existing) {
-				mark.name = name + "_charactermark";
-				mark.info = { name, content, id };
-				mark.setBackground(target, "character");
+	game.broadcastAll(
+		(player, target, name, content, id) => {
+			if (player.marks[id]) {
+				updateExistingSkillMark(player, id, name, content, target);
 			} else {
-				mark = player.markCharacter(target, { name, content, id });
-				if (!mark) return;
-				player.marks[id] = mark;
+				createNewSkillMark(player, id, name, content, target);
 			}
-			mark._name = target;
-			game.addVideo(existing ? "changeMarkCharacter" : "markCharacter", player, { id, name, content, target });
-			return;
-		}
-		if (!mark) {
-			mark = ui.create.div(".card.mark");
-			mark.text = ui.create.div(".mark-text", mark);
-			mark.addEventListener(lib.config.touchscreen ? "touchend" : "click", ui.click.card);
-			if (!lib.config.touchscreen) {
-				if (lib.config.hover_all) lib.setHover(mark, ui.click.hoverplayer);
-				if (lib.config.right_info) mark.oncontextmenu = ui.click.rightplayer;
-			}
-			player.node.marks.appendChild(mark);
-			player.marks[id] = mark;
-		}
-		mark.name = name + "_skillmark";
-		mark.info = { name, content, id };
-		mark._name = name;
-		const hasCardDisplay = typeof lib.skill[name]?.intro?.mark === "function";
-		mark.classList.remove("own-skill", "other-skill");
-		mark.classList.add(hasCardDisplay ? "other-skill" : "own-skill", "skillmark");
 
-		if (mark.text) {
-			mark.text.innerHTML = "　";
-			mark.text.classList.remove("small-text");
-			mark.text.style.animation = "none";
-			mark.text.style.boxShadow = "none";
-			mark.text.classList.add("before-hidden");
-			mark.text.setBackground(target, "character");
-			mark.text.style.backgroundPosition = "center";
-			mark.text.style.backgroundSize = "contain";
-			mark.text.style.backgroundRepeat = "no-repeat";
-		}
+			player.marks[id].classList.add("skillmark");
+			player.marks[id]._name = name;
+			ui.updatem(player);
+		},
+		this,
+		target,
+		name,
+		content,
+		id
+	);
 
-		game.addVideo(existing ? "changeMarkCharacter" : "markCharacter", player, { id, name, content, target });
-		ui.updatem(player);
-	};
-
-	// 与本体一致：接收端即使 game.online，也执行本地标记；nobroadcast 不传播。
-	applyMark(this, target, name, content, id);
-	if (!nobroadcast) game.broadcast(applyMark, this, target, name, content, id);
 	return this;
+}
+
+/**
+ * 更新已存在的技能标记
+ * @param {Object} player - 玩家对象
+ * @param {string} id - 标记唯一标识符
+ * @param {string} name - 显示名称
+ * @param {string} content - 标记内容描述
+ * @param {string} target - 目标武将名称
+ * @returns {void}
+ */
+function updateExistingSkillMark(player, id, name, content, target) {
+	const mark = player.marks[id];
+	mark.name = name + "_skillmark";
+	mark.info = { name, content, id };
+
+	const hasCardDisplay = typeof lib.skill[name]?.intro?.mark === "function";
+	mark.classList.remove("own-skill", "other-skill");
+	mark.classList.add(hasCardDisplay ? "other-skill" : "own-skill");
+
+	if (mark.text) {
+		mark.text.innerHTML = "　";
+		mark.text.classList.remove("small-text");
+		mark.text.style.animation = "none";
+		mark.text.style.boxShadow = "none";
+		mark.text.classList.add("before-hidden");
+		mark.text.setBackground(target, "character");
+		mark.text.style.backgroundPosition = "center";
+		mark.text.style.backgroundSize = "contain";
+		mark.text.style.backgroundRepeat = "no-repeat";
+	}
+
+	game.addVideo("changeMarkCharacter", player, { id, name, content, target });
+}
+
+/**
+ * 创建新的技能标记
+ * @param {Object} player - 玩家对象
+ * @param {string} id - 标记唯一标识符
+ * @param {string} name - 显示名称
+ * @param {string} content - 标记内容描述
+ * @param {string} target - 目标武将名称
+ * @returns {void}
+ */
+function createNewSkillMark(player, id, name, content, target) {
+	const nodeMark = ui.create.div(".card.mark");
+	const nodeMarkText = ui.create.div(".mark-text", nodeMark);
+
+	nodeMarkText.innerHTML = "　";
+	nodeMarkText.style.animation = "none";
+	nodeMarkText.style.boxShadow = "none";
+	nodeMarkText.classList.add("before-hidden");
+	nodeMarkText.setBackground(target, "character");
+	nodeMarkText.style.backgroundPosition = "center";
+	nodeMarkText.style.backgroundSize = "contain";
+	nodeMarkText.style.backgroundRepeat = "no-repeat";
+
+	nodeMark.name = name + "_skillmark";
+	nodeMark.info = { name, content, id };
+	nodeMark.text = nodeMarkText;
+
+	const hasCardDisplay = typeof lib.skill[name]?.intro?.mark === "function";
+	nodeMark.classList.add(hasCardDisplay ? "other-skill" : "own-skill");
+
+	nodeMark.addEventListener(lib.config.touchscreen ? "touchend" : "click", ui.click.card);
+
+	if (!lib.config.touchscreen) {
+		if (lib.config.hover_all) {
+			lib.setHover(nodeMark, ui.click.hoverplayer);
+		}
+		if (lib.config.right_info) {
+			nodeMark.oncontextmenu = ui.click.rightplayer;
+		}
+	}
+
+	player.node.marks.appendChild(nodeMark);
+	player.marks[id] = nodeMark;
+
+	game.addVideo("markCharacter", player, { name, content, id, target });
 }

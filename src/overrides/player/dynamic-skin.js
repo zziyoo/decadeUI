@@ -5,7 +5,6 @@
  */
 
 import { lib, game, ui, get, ai, _status } from "noname";
-import { cloneSkinConfig, getDynamicSkinChoice } from "../../config/dynamicSkinPreference.js";
 import { DynamicPlayer } from "../../animation/index.js";
 
 /**
@@ -49,7 +48,7 @@ export function playerPlayDynamic(animation, deputy) {
 		if (deputy && dynamic.deputy) {
 			dynamic.stop(dynamic.deputy);
 			dynamic.deputy = null;
-		} else if (!deputy && dynamic.primary) {
+		} else if (dynamic.primary) {
 			dynamic.stop(dynamic.primary);
 			dynamic.primary = null;
 		}
@@ -131,12 +130,10 @@ export function playerStopDynamic(primary, deputy) {
 	if (primary && dynamic.primary) {
 		dynamic.stop(dynamic.primary);
 		dynamic.primary = null;
-	}
-	if (deputy && dynamic.deputy) {
+	} else if (deputy && dynamic.deputy) {
 		dynamic.stop(dynamic.deputy);
 		dynamic.deputy = null;
-	}
-	if (!primary && !deputy) {
+	} else if (!primary && !deputy) {
 		dynamic.stopAll();
 		dynamic.primary = null;
 		dynamic.deputy = null;
@@ -146,13 +143,7 @@ export function playerStopDynamic(primary, deputy) {
 		cleanupSkeletonReferences(dynamic.renderer, this);
 	}
 
-	if (!dynamic.primary) this.classList.remove("d-skin");
-	if (!dynamic.deputy) this.classList.remove("d-skin2");
 	if (!dynamic.primary && !dynamic.deputy) {
-		if (dynamic._decadeNativeCounted) {
-			dynamic._decadeNativeCounted = false;
-			window.decadeUI.CUR_DYNAMIC = Math.max(0, (window.decadeUI.CUR_DYNAMIC ?? 1) - 1);
-		}
 		this.classList.remove("d-skin", "d-skin2");
 		this.$dynamicWrap.remove();
 	}
@@ -183,7 +174,6 @@ function cleanupSkeletonReferences(renderer, player) {
  */
 export function playerApplyDynamicSkin() {
 	const decadeUI = window.decadeUI;
-	if (!decadeUI?.config?.dynamicSkin || _status.mode === null) return;
 	if (typeof game.qhly_changeDynamicSkin === "function") {
 		if (this.name1) {
 			game.qhly_changeDynamicSkin(this, undefined, this.name1, false, true);
@@ -201,7 +191,7 @@ export function playerApplyDynamicSkin() {
 	decadeUI.CUR_DYNAMIC ??= 0;
 	decadeUI.MAX_DYNAMIC ??= calculateMaxDynamic();
 
-	if (!this.dynamic?.primary && !this.dynamic?.deputy && decadeUI.CUR_DYNAMIC >= decadeUI.MAX_DYNAMIC) {
+	if (!this.dynamic && decadeUI.CUR_DYNAMIC >= decadeUI.MAX_DYNAMIC) {
 		return;
 	}
 
@@ -210,7 +200,7 @@ export function playerApplyDynamicSkin() {
 
 	const avatars = this.doubleAvatar && this.name2 ? [this.name1, this.name2] : [this.name1];
 
-	let increased = !!this.dynamic?._decadeNativeCounted;
+	let increased = false;
 
 	avatars.forEach((name, index) => {
 		const skins = dskins[name];
@@ -219,9 +209,7 @@ export function playerApplyDynamicSkin() {
 		const skinKeys = Object.keys(skins);
 		if (!skinKeys.length) return;
 
-		const selected = getDynamicSkinChoice(name, skins);
-		if (!selected) return;
-		const skin = cloneSkinConfig(skins[selected], selected);
+		const skin = skins[skinKeys[0]];
 		if (!skin?.name) return;
 
 		const animation = buildAnimationConfig(skin);
@@ -237,7 +225,6 @@ export function playerApplyDynamicSkin() {
 		if (!increased) {
 			increased = true;
 			decadeUI.CUR_DYNAMIC++;
-			this.dynamic._decadeNativeCounted = true;
 		}
 	});
 }

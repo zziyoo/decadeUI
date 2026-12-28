@@ -56,7 +56,7 @@ export const cardEffectMap = {
 	nanman: { key: "effect_nanmanruqin", opts: { scale: 0.45 } },
 	wanjian: { key: "effect_wanjianqifa", opts: { scale: 0.78 } },
 	wugu: { key: "effect_wugufengdeng", opts: { y: [10, 0.5] } },
-	taoyuan: { key: "effect_taoyuanjieyi", opts: { y: [10, 0.5] } },
+	taoyuan: { key: "SF_kapai_eff_taoyuanjieyi", opts: { y: [10, 0.5] } },
 	shunshou: { key: "effect_shunshouqianyang" },
 	huogong: { key: "effect_huogong", opts: { x: [8, 0.5], scale: 0.5 } },
 	guohe: { key: "effect_guohechaiqiao", opts: { y: [10, 0.5] } },

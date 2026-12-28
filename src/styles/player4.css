@@ -307,7 +307,7 @@
 /* 边框等级样式 */
 #arena.decadeUI[data-border-level="one"] .player > .camp-wrap > .camp-border,
 .player[data-border-level="one"] > .camp-wrap > .camp-border {
-	background-image: url("../../image/styles/decade/border_camp1.png");
+	background-image: url("../../image/styles/decade/border_campOL1.png");
 }
 
 #arena.decadeUI[data-border-level="two"] .player > .camp-wrap > .camp-border,

@@ -503,7 +503,7 @@
 		transform 0.1s linear,
 		opacity 0.1s linear,
 		height 0.1s linear;
-	z-index: 89;
+	z-index: 88;
 }
 
 /* 血量高度 */
@@ -1227,7 +1227,7 @@
 	text-align: center;
 	text-shadow: none;
 	border-radius: 0px;
-	z-index: 90;
+	z-index: 89;
 	transition: transform, opacity;
 }
 

@@ -526,7 +526,7 @@
 	transition-property: transform, opacity, height;
 	transition-duration: 0.1s;
 	transition-timing-function: linear;
-	z-index: 89;
+	z-index: 88;
 }
 
 /* 血量条高度 */
@@ -1257,7 +1257,7 @@
 	border-radius: 0;
 	box-shadow: none;
 	transition: transform, opacity;
-	z-index: 90;
+	z-index: 89;
 }
 
 .player > .card-count::before {

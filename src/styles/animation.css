@@ -382,7 +382,6 @@
 	font-size: 30px;
 	font-weight: bold;
 	color: #ffffff;
-	-webkit-text-fill-color: currentColor;
 	text-shadow: 0 0 4px #000;
 	opacity: 1;
 	z-index: 9999;
@@ -400,32 +399,16 @@
 	font-weight: bold;
 	top: 80px;
 	color: #ffffff;
-	-webkit-text-fill-color: currentColor;
 	text-shadow: 0 0 4px #000;
 	opacity: 1;
 	z-index: 91;
 	pointer-events: none;
 }
 
-/* 字符样式 - 通用；填色跟随实际文字颜色（包括富文本的属性色）。 */
-.damage.skill-popup > span,
-.damage.skill-popup > div,
-.damage.skill-popup > div span {
-	-webkit-text-fill-color: currentColor;
-}
+/* 字符样式 - 通用 */
 .damage.skill-popup > span {
 	display: inline-block;
 	opacity: 0;
-}
-
-/* 普通技能名使用原来的纯白字与阴影；防止 WebView 将继承的 stroke
-   盖住细笔画。富文本子节点仍保留自身的 nature 色。 */
-#arena > .damage.skill-popup > :is(.char-left, .char-right),
-#arena > .player > .damage.skill-popup > :is(.char-left, .char-right) {
-	color: #ffffff !important;
-	-webkit-text-fill-color: #ffffff !important;
-	-webkit-text-stroke: 0 !important;
-	text-shadow: 0 0 4px #000;
 }
 
 /* 左边字符：从左侧飞入 */

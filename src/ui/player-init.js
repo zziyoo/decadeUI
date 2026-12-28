@@ -4,7 +4,6 @@
  */
 
 import { lib, game, ui, get, ai, _status } from "noname";
-import { cloneSkinConfig, getDynamicSkinChoice } from "../config/dynamicSkinPreference.js";
 import { element } from "../utils/element.js";
 import { updatePlayerOutcropAvatar } from "./outcropAvatar.js";
 
@@ -60,14 +59,14 @@ export function createPlayerInit(base) {
 
 		// 动态皮肤
 		/** @type {number} */
-		if (this.dynamic) this.stopDynamic();
 		let CUR_DYNAMIC = decadeUI.CUR_DYNAMIC ?? 0;
 		/** @type {number} */
 		let MAX_DYNAMIC = decadeUI.MAX_DYNAMIC ?? (decadeUI.isMobile() ? 2 : 10) + (window.OffscreenCanvas ? 8 : 0);
 		decadeUI.CUR_DYNAMIC = CUR_DYNAMIC;
 		decadeUI.MAX_DYNAMIC = MAX_DYNAMIC;
 
-		const showDynamic = CUR_DYNAMIC < MAX_DYNAMIC && decadeUI.config.dynamicSkin;
+		if (this.dynamic) this.stopDynamic();
+		const showDynamic = (this.dynamic || CUR_DYNAMIC < MAX_DYNAMIC) && decadeUI.config.dynamicSkin;
 		if (showDynamic && _status.mode !== null) {
 			const dskins = decadeUI.dynamicSkin;
 			const avatars = this.doubleAvatar ? [character, character2] : [character];
@@ -80,17 +79,15 @@ export function createPlayerInit(base) {
 					console.error(`player.init: ${avatars[i]} 没有设置动皮参数`);
 					continue;
 				}
-				const selected = typeof game.qhly_changeDynamicSkin === "function" ? keys[0] : getDynamicSkinChoice(avatars[i], skins);
-				if (!selected) continue;
-				const skin = cloneSkinConfig(skins[selected], selected);
+				const skin = skins[keys[0]];
+				if (skin.speed === undefined) skin.speed = 1;
 				this.playDynamic(
 					{
 						name: skin.name,
-						skinName: selected,
 						action: skin.action,
 						loop: true,
 						loopCount: -1,
-						speed: skin.speed ?? 1,
+						speed: skin.speed,
 						filpX: undefined,
 						filpY: undefined,
 						opacity: undefined,
@@ -100,17 +97,13 @@ export function createPlayerInit(base) {
 						angle: skin.angle,
 						hideSlots: skin.hideSlots,
 						clipSlots: skin.clipSlots,
-						alpha: skin.alpha,
-						unpackPremultipliedAlpha: skin.unpackPremultipliedAlpha,
 					},
 					i === 1
 				);
-				if (skin.background) this.$dynamicWrap.style.backgroundImage = `url("${decadeUIPath}assets/dynamic/${skin.background}")`;
-				else this.$dynamicWrap.style.removeProperty("background-image");
+				this.$dynamicWrap.style.backgroundImage = `url("${decadeUIPath}assets/dynamic/${skin.background}")`;
 				if (!increased) {
 					increased = true;
 					decadeUI.CUR_DYNAMIC++;
-					this.dynamic._decadeNativeCounted = true;
 				}
 			}
 		}

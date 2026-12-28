@@ -54,7 +54,7 @@
 	box-shadow:
 		0px -1px 3px black,
 		0px 3px 8px black;
-	background-color: rgb(53, 38, 32);
+	background-image: linear-gradient(rgb(53, 38, 32), rgb(53, 38, 32));
 	transition-property: transform, opacity, left, top, right, bottom;
 }
 
@@ -376,7 +376,7 @@
 	background-size: 100% 100%;
 	background-repeat: no-repeat;
 	pointer-events: none;
-	z-index: 87;
+	z-index: 99;
 }
 
 #arena[data-long-level="two"] > .player > .wei,
@@ -1484,30 +1484,4 @@
 /** 喝酒效果 */
 .player .playerjiu {
 	background: linear-gradient(to bottom, rgba(255, 0, 0, 0) 25%, rgba(255, 0, 0, 0.4) 50%, rgb(255, 0, 0.8) 150%);
-}
-
-#arena > .damage.skill-popup {
-	margin-top: -9px;
-	margin-left: 3px;
-	font-size: 25px;
-	font-family: "HYZLSJ";
-	color: #ffffff;
-	background: none;
-	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 0 transparent;
-	text-shadow: 0 0 4px #000;
-	opacity: 1;
-	transform: none;
-	transition: none;
-}
-
-#arena > .player > .damage.skill-popup {
-	color: #ffffff;
-	background: none;
-	-webkit-text-fill-color: currentColor;
-	-webkit-text-stroke: 0 transparent;
-	text-shadow: 0 0 4px #000;
-	opacity: 1;
-	transform: none;
-	transition: none;
 }

@@ -1489,8 +1489,8 @@
 /** 获得技能显示 */
 .player > .gain-skill {
 	position: absolute;
-	left: 70%;
-	right: 0;
+	left: calc(70% - 1px);
+	right: 1px;
 	bottom: calc(3% + 100px);
 	max-height: calc(9% - 1px);
 	overflow-y: auto;
@@ -1500,7 +1500,6 @@
 	border-radius: 4px;
 	background-color: rgba(0, 0, 0, 0.6);
 	text-align: center;
-	transform: translateX(-1px);
 	z-index: 87;
 }
 
