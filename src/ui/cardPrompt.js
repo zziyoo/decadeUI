@@ -595,7 +595,8 @@ const buildRespondTipText = event => {
 
 	if (!cardName && !targetName) return null;
 
-	return [{ text: s(`请${actionWord}${needCount}张`) }, { text: s(cardName || "牌"), style: "phase" }, { text: s("响应") }, { text: s(targetName), style: "phase" }];
+	const countText = needCount === Infinity ? (min > 0 ? `至少${min}张` : "任意张") : `${needCount}张`;
+	return [{ text: s(`请${actionWord}${countText}`) }, { text: s(cardName || "牌"), style: "phase" }, { text: s("响应") }, { text: s(targetName), style: "phase" }];
 };
 
 /**
@@ -621,6 +622,10 @@ const buildDiscardTipText = (event, selectedCount, needCount, min) => {
 	const positionWord = getPositionWord(event.position);
 	const prefix = event.forced ? "请" : "是否";
 	const suffix = event.forced ? "" : "？";
+	if (needCount === null) {
+		const minText = min > 0 ? `，至少${min}张` : "";
+		return `${prefix}弃置${positionWord}牌（已选${selectedCount}张${minText}）${suffix}`;
+	}
 	const minText = min !== needCount ? `（至少${min}张）` : "";
 	return `${prefix}弃置${selectedCount}/${needCount}张${positionWord}牌${minText}${suffix}`;
 };
@@ -653,9 +658,17 @@ const handleDiscard = event => {
 		appendDiscardSkillPrefix(discardTip, event, compareSkill);
 	}
 
-	const selectedCount = (ui.selected?.cards ?? []).length;
+	const selectedCards = ui.selected?.cards ?? [];
+	const selectedCount = selectedCards.length;
 	const [min = 0, max = min] = get.select(event.selectCard) ?? [];
-	const needCount = max >= 0 ? max : min;
+	let needCount = max >= 0 ? max : min;
+	if (max === Infinity) {
+		// 复用本体 checkEnd 已完成的选择状态，仅计算显示数量，不重新调用 filterCard。
+		const cards = event.player?.getCards?.(event.position || "h");
+		needCount = Array.isArray(cards)
+			? selectedCount + cards.filter(card => card.classList?.contains("selectable") && !selectedCards.includes(card)).length
+			: null;
+	}
 	const prefix = showPhase ? "，" : "";
 	const tipText = sanitizePrompt(prefix + buildDiscardTipText(event, selectedCount, needCount, min));
 
