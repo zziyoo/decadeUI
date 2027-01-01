@@ -586,7 +586,8 @@ const buildRespondTipText = event => {
 
 	const s = sanitizePrompt;
 	const [min = 1, max = min] = get.select(event.selectCard) ?? [];
-	const defaultCount = max >= 0 ? max : min;
+	// 响应需要的是逻辑牌，selectCard 的 0/-1 可表示无实体牌或全选，不能当成响应张数。
+	const defaultCount = max > 0 ? max : min > 0 ? min : 1;
 
 	const needCount = extractRequiredCardCount(event, defaultCount);
 
@@ -662,7 +663,8 @@ const handleDiscard = event => {
 	const selectedCount = selectedCards.length;
 	const [min = 0, max = min] = get.select(event.selectCard) ?? [];
 	let needCount = max >= 0 ? max : min;
-	if (max === Infinity) {
+	const allCards = min < 0 && max < 0;
+	if (max === Infinity || allCards) {
 		// 复用本体 checkEnd 已完成的选择状态，仅计算显示数量，不重新调用 filterCard。
 		const cards = event.player?.getCards?.(event.position || "h");
 		needCount = Array.isArray(cards)
@@ -670,7 +672,7 @@ const handleDiscard = event => {
 			: null;
 	}
 	const prefix = showPhase ? "，" : "";
-	const tipText = sanitizePrompt(prefix + buildDiscardTipText(event, selectedCount, needCount, min));
+	const tipText = sanitizePrompt(prefix + buildDiscardTipText(event, selectedCount, needCount, allCards ? (needCount ?? 0) : min));
 
 	discardTip.appendText(tipText);
 	showTip(discardTip);

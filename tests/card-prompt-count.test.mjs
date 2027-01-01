@@ -12,7 +12,7 @@ const player = { getCards: () => [] };
 const game = { me: player };
 const ui = { selected: { cards: [] } };
 const get = {
-	select: value => typeof value === "function" ? value() : typeof value === "number" ? [value, value] : value,
+	select: value => typeof value === "function" ? get.select(value()) : typeof value === "number" ? [value, value] : value,
 	skillTranslation: name => name,
 	translation: name => name,
 };
@@ -68,11 +68,11 @@ async function discard(range, cards, selected = [], forced = true, position = "h
 	assert.deepEqual(ui.selected.cards, beforeSelection);
 	return ui.cardDialog.text;
 }
-async function respond(range, prompt2) {
+async function respond(range, prompt2, name = "chooseToRespond", parent = null) {
 	player.getCards = () => [];
 	ui.selected.cards = [];
 	const event = {
-		name: "chooseToRespond", player, selectCard: range, prompt2,
+		name, player, selectCard: range, prompt2, getParent: () => parent,
 		respondTo: [player, { name: "杀" }],
 	};
 	checkEnd(event);
@@ -107,4 +107,21 @@ test("unbounded responses use a minimum, but explicit and finite counts remain e
 	assert.equal(await respond([0, Infinity]), "请使用任意张牌响应杀");
 	assert.equal(await respond([1, Infinity], "共需2张"), "请使用2张牌响应杀");
 	assert.equal(await respond([2, 2]), "请使用2张牌响应杀");
+});
+
+
+test("virtual response material sentinel -1 never becomes a negative requested card count", async () => {
+    assert.equal(await respond(-1), "请使用1张牌响应杀");
+    assert.equal(await respond([-1, -1], undefined, "chooseToUse"), "请使用1张牌响应杀");
+    assert.equal(await respond(() => -1), "请使用1张牌响应杀");
+    assert.equal(await respond([-1, -1], "共需2张"), "请使用2张牌响应杀");
+    assert.equal(await respond(-1, undefined, "chooseToRespond", {shanRequired: 2}), "请使用2张牌响应杀");
+    assert.equal(await respond([1, -1]), "请使用1张牌响应杀");
+    assert.equal(await respond([0, 0]), "请使用1张牌响应杀");
+});
+test("negative all-card discard range shows actual selected and eligible cards", async () => {
+    const a = card("selected");
+    const b = card("selected");
+    assert.equal(await discard([-1, -1], [a,b,card("unselectable")], [a,b]), "墨影：请弃置2/2张手牌");
+    assert.equal(await discard([-1, -1], null), "墨影：请弃置手牌（已选0张）");
 });
